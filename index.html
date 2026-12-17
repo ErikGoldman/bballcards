@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Iso Night</title>
+<meta name="claude:search" content="Iso Night is a one-on-one basketball offense deckbuilder prototype on a night streetball court in 3D. Each possession is three beats: the defender brings Pressure and a threat, and you play cards to clear the Pressure, bank Space and work into a good spot on the floor, then shoot. Score the target before your possessions run out. A small Slay the Spire style card game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="score" id="score">Iso Night</div>
+    <div class="def" id="def"></div>
+    <button id="help" aria-label="How to play">?</button>
+  </header>
+  <div id="stage"><div id="flat"></div></div>
+  <div id="clock"><div id="secs"></div><div id="beat"></div></div>
+  <div id="chips"></div>
+  <div id="log"></div>
+  <div id="hand"></div>
+  <div id="act">
+    <div id="info"></div>
+    <button class="big" id="play" disabled>Play<small>Tap a card</small></button>
+    <button class="big" id="end" disabled>End beat<small>&nbsp;</small></button>
+    <button class="big shootb" id="shoot" disabled>Shoot<small>&nbsp;</small></button>
+  </div>
+</div>
+<div id="sheet" role="dialog" aria-modal="true"><div class="sh" id="shc"></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

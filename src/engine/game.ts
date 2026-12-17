@@ -1,0 +1,299 @@
+/* Pure game rules: banked Space, a Pressure target and a threat each beat, position. No DOM, no THREE. */
+import type { DistributiveOmit } from '../types.ts';
+import { T, LOOKS, CARDS, DECK, ZORDER, type CardId, type LookId, type Side, type Zone } from './rules.ts';
+
+export type Rng = () => number;
+
+export interface Look {
+  id: LookId;
+  name: string;
+  rule: string;
+  press: number;
+}
+
+export interface Possession {
+  beat: number;
+  energy: number;
+  space: number;
+  /* Space gained this beat, which Hesitation doubles */
+  made: number;
+  /* Space still to be swallowed by Sag Off this beat */
+  absorb: number;
+  /* Pressure cleared this beat */
+  guard: number;
+  played: number;
+  zone: Zone;
+  leaning: boolean;
+  side: Side;
+  hand: CardId[];
+  /* Only meaningful once beat >= 1; see startPoss. */
+  look: Look;
+}
+
+interface SummaryBase { score: number; target: number; possLeft: number; lockUp: number }
+export type PossessionResult =
+  | { kind: 'steal'; points: 0; made: false }
+  | { kind: 'shot'; points: number; made: boolean; pct: number; space: number; pts: number; zone: Zone; lean: boolean };
+export type Summary = SummaryBase & PossessionResult;
+
+export type Phase = 'intro' | 'play' | 'summary' | 'won' | 'lost';
+
+export interface GameState {
+  phase: Phase;
+  score: number;
+  target: number;
+  possLeft: number;
+  possNo: number;
+  draw: CardId[];
+  discard: CardId[];
+  p: Possession | null;
+  summary: Summary | null;
+  log: string;
+}
+
+/* What the view needs to pose the figures. */
+export interface Snap {
+  zone: Zone;
+  lean: Side | 'Square';
+  gap: 'Sag' | 'Tight';
+  contest: boolean;
+}
+
+interface EventBase { text: string; s: Snap | null }
+export type GameEvent = EventBase & (
+  | { t: 'poss' }
+  | { t: 'beat' }
+  | { t: 'card'; id: CardId }
+  | { t: 'flip'; lean: Side }
+  | { t: 'move'; kind: 'in' | 'out' }
+  | { t: 'freeze' }
+  | { t: 'bite' }
+  | { t: 'intent'; kind: 'reach' | 'bodyup'; res: 'turnover' | 'push' | 'ok' }
+  | { t: 'shot'; made: boolean; pct: number; pts: number }
+  | { t: 'end' }
+);
+type EventSpec = DistributiveOmit<GameEvent, keyof EventBase>;
+
+export interface Effect {
+  /* net change in Space */
+  space: number;
+  gain: number;
+  /* Space swallowed by Sag Off */
+  lost: number;
+  /* Pressure removed */
+  relief: number;
+  cost: number;
+  spend: number;
+  /* 1 makes him lean, -1 uses his lean */
+  lean: -1 | 0 | 1;
+}
+
+export interface Forecast {
+  held: boolean;
+  steal: boolean;
+  space: number;
+  lose: number;
+  parts: [string, number][];
+  set: number;
+  cap: number;
+  pct: number;
+  /* Space he could take away without lowering the shot, because it sits above the ceiling */
+  spare: number;
+  pts: number;
+}
+
+export type PlayCheck = { ok: true } | { ok: false; reason: string };
+
+export interface Game {
+  readonly state: GameState;
+  snap(): Snap | null;
+  lock(): number;
+  canPlay(i: number): PlayCheck;
+  costOf(id: CardId): number;
+  effectOf(id: CardId): Effect;
+  pressLeft(): number;
+  forecast(): Forecast;
+  closeOn(): boolean;
+  fork(): Game;
+  start(): GameEvent[];
+  playCard(i: number): GameEvent[];
+  endBeat(): GameEvent[];
+  shoot(): GameEvent[];
+  next(): GameEvent[];
+}
+
+export function createGame(rng: Rng, saved?: GameState): Game {
+  let S: GameState;
+  let ev: GameEvent[] = [];
+  const ri = (a: number, b: number) => a + Math.floor(rng() * (b - a + 1));
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  function shuffle<X>(a: X[]): X[] {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t }
+    return a;
+  }
+  function cur(): Possession {
+    if (!S.p) throw new Error('No possession in progress');
+    return S.p;
+  }
+  function snap(): Snap | null {
+    const p = S.p; if (!p) return null;
+    return { zone: p.zone, lean: p.leaning ? p.side : 'Square', gap: p.space >= 5 ? 'Sag' : 'Tight', contest: p.beat > 0 && p.look.press > p.guard };
+  }
+  function emit(spec: EventSpec, text = '') {
+    ev.push({ ...spec, text, s: snap() } as GameEvent);
+    if (text) S.log = text;
+  }
+  function newGame() {
+    S = { phase: 'intro', score: 0, target: T.target, possLeft: T.poss, possNo: -1, draw: shuffle(DECK.slice()), discard: [], p: null, summary: null, log: '' };
+  }
+  const lockAt = (n: number) => Math.floor(Math.max(0, n) / T.lockEvery);
+  const lock = () => lockAt(S.possNo);
+  function rollLook(): Look {
+    const L = lock(); let tot = 0; LOOKS.forEach(x => tot += x.w); let r = rng() * tot, it = LOOKS[0];
+    for (const x of LOOKS) { r -= x.w; if (r < 0) { it = x; break } }
+    return { id: it.id, name: it.name, rule: it.rule, press: it.press ? Math.max(1, it.press + ri(-1, 1) + L) : 0 };
+  }
+  function drawN(n: number) {
+    const p = cur(); let k = 0;
+    for (let i = 0; i < n; i++) {
+      if (!S.draw.length) { if (!S.discard.length) break; S.draw = shuffle(S.discard); S.discard = [] }
+      p.hand.push(S.draw.pop()!); k++;
+    }
+    return k;
+  }
+  /* The first look is rolled here, before the 'poss' event, so rng order matches startBeat's.
+     Until startBeat bumps beat to 1 the look is not in play, which snap() respects. */
+  function startPoss() {
+    S.possNo++; S.phase = 'play'; S.summary = null;
+    const look = rollLook();
+    S.p = { beat: 0, energy: 0, space: 0, made: 0, absorb: 0, guard: 0, played: 0, zone: 'Arc', leaning: false, side: 'Left', hand: [], look };
+    emit({ t: 'poss' }); startBeat(look);
+  }
+  function startBeat(look = rollLook()) {
+    const p = cur(); p.beat++; p.energy = T.energy; p.guard = 0; p.played = 0; p.made = 0; p.look = look; p.absorb = look.id === 'sag' ? 3 : 0;
+    drawN(T.draw - (look.id === 'trap' ? 1 : 0));
+    emit({ t: 'beat' }, 'Beat ' + p.beat + '. ' + look.name + ': ' + (look.press ? look.press + ' Pressure. ' : 'no Pressure. ') + look.rule);
+  }
+  const pressLeft = () => Math.max(0, cur().look.press - cur().guard);
+  function costOf(id: CardId) {
+    const c = CARDS[id], p = cur(); if (id === 'sizeup' && p.played === 0) return 0;
+    return c.cost + (c.dribble && p.look.id === 'reach' ? 1 : 0);
+  }
+  function spendOf(id: CardId) {
+    const c = CARDS[id], p = cur(); if (!c.spend) return 0;
+    const extra = p.look.id === 'body' ? 2 : 0;
+    return (p.leaning ? 0 : c.spend) + extra;
+  }
+  /* what the card would do right now: change in Space, Pressure removed */
+  function effectOf(id: CardId): Effect {
+    const p = cur(), rem = pressLeft(), c = CARDS[id]; let gain = 0, dg = 0, lean: Effect['lean'] = c.lean ? 1 : 0;
+    switch (id) {
+      case 'crossover': gain = p.played === 0 ? 5 : 3; break;
+      case 'hesi': gain = p.made; break;
+      case 'stepback': gain = 5; break;
+      case 'drive': if (p.leaning) lean = -1; break;
+      case 'snatch': gain = 7; lean = -1; break;
+      case 'spin': if (p.leaning) { dg = rem; lean = -1 } else dg = Math.min(2, rem); break;
+      case 'backout': dg = Math.min(6, rem); break;
+      case 'protect': dg = Math.min(5, rem); break;
+    }
+    const lost = Math.min(p.absorb, gain);
+    return { space: gain - lost - spendOf(id), gain: gain - lost, lost, relief: dg, cost: costOf(id), spend: spendOf(id), lean };
+  }
+  function canPlay(i: number): PlayCheck {
+    const p = S.p; if (S.phase !== 'play' || !p) return { ok: false, reason: 'Not now' };
+    const id = p.hand[i]; const c = id === undefined ? undefined : CARDS[id];
+    if (id === undefined || !c) return { ok: false, reason: 'No card' };
+    if (costOf(id) > p.energy) return { ok: false, reason: 'Not enough energy' };
+    if (c.use && !p.leaning) return { ok: false, reason: 'He is not leaning' };
+    if (c.needsHeat && pressLeft() <= p.space) return { ok: false, reason: 'His Pressure must be higher than your Space' };
+    if (c.move === 'in' && p.look.id === 'wall') return { ok: false, reason: 'He walled off the lane' };
+    if (c.spend && p.space < spendOf(id)) return { ok: false, reason: 'Needs ' + spendOf(id) + ' Space' };
+    if (c.move === 'in' && p.zone === 'Paint') return { ok: false, reason: 'Already in the Paint' };
+    if (c.move === 'out' && p.zone === 'Arc') return { ok: false, reason: 'Only inside the Arc' };
+    return { ok: true };
+  }
+  function playCard(i: number) {
+    if (!canPlay(i).ok) return;
+    const p = cur(), id = p.hand[i], c = CARDS[id], e = effectOf(id);
+    p.hand.splice(i, 1); S.discard.push(id); p.energy -= e.cost; p.space += e.space; p.made += e.gain; p.absorb -= e.lost; p.guard += e.relief; p.played++;
+    const wasLean = p.leaning; if (e.lean > 0) p.leaning = true; else if (e.lean < 0) p.leaning = false;
+    const bits: string[] = [];
+    if (e.gain) bits.push('+' + e.gain + ' Space');
+    if (e.lost) bits.push(e.lost + ' lost to Sag Off');
+    if (e.spend) bits.push('-' + e.spend + ' Space');
+    if (e.relief) bits.push('-' + e.relief + ' Pressure');
+    if (e.lean > 0 && !wasLean) bits.push('he leans');
+    if (e.lean < 0) bits.push('lean used');
+    if (c.draw) { const k = drawN(c.draw); bits.push('Draw ' + k) }
+    emit({ t: 'card', id }, c.name + (bits.length ? ': ' + bits.join(', ') : '') + '.');
+    if (e.lean > 0) { p.side = p.side === 'Right' ? 'Left' : 'Right'; emit({ t: 'flip', lean: p.side }) }
+    if (c.move) {
+      const zi = ZORDER.indexOf(p.zone), ni = clamp(zi + (c.move === 'in' ? -1 : 1), 0, 2);
+      if (ni !== zi) { p.zone = ZORDER[ni]; emit({ t: 'move', kind: c.move }, 'To the ' + p.zone + ': a make is worth ' + T.pts[p.zone] + '.') }
+    }
+    if (c.freeze) emit({ t: 'freeze' });
+    if (id === 'pump') emit({ t: 'bite' });
+  }
+  const closeOn = () => cur().look.id === 'close' && cur().zone !== 'Paint';
+  /* set shot: unspent energy steadies a three and lifts its ceiling */
+  const setOf = (zone: Zone) => zone === 'Arc' ? T.set * cur().energy : 0;
+  const capOf = (zone: Zone) => T.cap[zone] + setOf(zone);
+  const uncappedPctOf = (zone: Zone, space: number, close: boolean) =>
+    T.base[zone] + T.per * space + (cur().leaning ? T.lean[zone] : 0) - (close ? T.close : 0) + setOf(zone);
+  const pctOf = (zone: Zone, space: number, close: boolean) => clamp(uncappedPctOf(zone, space, close), 5, capOf(zone));
+  const spareSpace = (zone: Zone, space: number, close: boolean) =>
+    clamp(Math.floor((uncappedPctOf(zone, space, close) - capOf(zone)) / T.per), 0, space);
+  /* what happens if the beat settles now; Close Out is included */
+  function forecast(): Forecast {
+    const p = cur(), held = p.guard >= p.look.press;
+    const steal = !held && p.space === 0, space = held ? p.space : Math.floor(p.space / 2);
+    const parts: [string, number][] = [[p.zone, T.base[p.zone]], ['Space', T.per * space]];
+    if (p.leaning) parts.push(['Lean', T.lean[p.zone]]);
+    if (closeOn()) parts.push(['Close Out', -T.close]);
+    if (setOf(p.zone)) parts.push(['Set', setOf(p.zone)]);
+    return { held, steal, space, lose: p.space - space, parts, set: setOf(p.zone), cap: capOf(p.zone), pct: steal ? 0 : pctOf(p.zone, space, closeOn()), spare: spareSpace(p.zone, space, closeOn()), pts: T.pts[p.zone] };
+  }
+  /* settles his Pressure; true means he stole the ball */
+  function resolveBeat() {
+    const p = cur(), f = forecast();
+    if (!p.look.press) return false;
+    if (f.steal) { emit({ t: 'intent', kind: 'reach', res: 'turnover' }, 'Stolen! You did not clear his Pressure and had no Space to give up.'); return true }
+    if (!f.held) { p.space = f.space; emit({ t: 'intent', kind: 'bodyup', res: 'push' }, 'His Pressure gets to you: you lose ' + f.lose + ' Space.') }
+    else emit({ t: 'intent', kind: 'reach', res: 'ok' }, 'You cleared his Pressure.');
+    return false;
+  }
+  const bestShotPoints = () => Math.max(...ZORDER.map(zone => T.pts[zone]));
+  /* Also true once possessions run out short of the target, so this is the only way to lose. */
+  const targetOutOfReach = () => S.score + S.possLeft * bestShotPoints() < S.target;
+  function endPoss(m: PossessionResult) {
+    const p = cur(); S.discard.push(...p.hand); p.hand = [];
+    S.score += m.points; S.possLeft--;
+    const before = lock(), after = lockAt(S.possNo + 1);
+    S.summary = { score: S.score, target: S.target, possLeft: S.possLeft, lockUp: after > before ? after : 0, ...m };
+    S.phase = S.score >= S.target ? 'won' : targetOutOfReach() ? 'lost' : 'summary'; emit({ t: 'end' });
+  }
+  const STEAL: PossessionResult = { kind: 'steal', points: 0, made: false };
+  function endBeat() {
+    if (S.phase !== 'play') return; const p = cur(); if (p.beat >= T.beats) return;
+    if (resolveBeat()) { endPoss(STEAL); return }
+    S.discard.push(...p.hand); p.hand = []; startBeat();
+  }
+  function shoot() {
+    if (S.phase !== 'play') return; const p = cur();
+    if (resolveBeat()) { endPoss(STEAL); return }
+    const pts = T.pts[p.zone], pct = pctOf(p.zone, p.space, closeOn()), made = rng() * 100 < pct;
+    emit({ t: 'shot', made, pct, pts }, made ? 'Bucket! +' + pts + '.' : 'Off the rim.');
+    endPoss({ kind: 'shot', points: made ? pts : 0, made, pct, space: p.space, pts, zone: p.zone, lean: p.leaning });
+  }
+  const run = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A): GameEvent[] => { ev = []; fn(...a); return ev.slice() };
+  if (saved) S = structuredClone(saved); else newGame();
+  return {
+    get state() { return S },
+    snap, lock, canPlay, costOf, effectOf, pressLeft, forecast, closeOn,
+    fork: () => createGame(() => 0.5, S),
+    start: run(() => { if (S.phase === 'intro') startPoss() }),
+    playCard: run(playCard), endBeat: run(endBeat), shoot: run(shoot),
+    next: run(() => { if (S.phase === 'summary') startPoss() }),
+  };
+}

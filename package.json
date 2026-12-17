@@ -1,0 +1,27 @@
+{
+  "name": "iso-night",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "sim": "node sim/sim.ts",
+    "test": "node --test test/*.test.ts",
+    "serve": "node server/server.ts",
+    "report": "node server/report.ts"
+  },
+  "dependencies": {
+    "three": "^0.128.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.128.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
