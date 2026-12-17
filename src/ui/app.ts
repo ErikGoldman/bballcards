@@ -1,12 +1,13 @@
 /* DOM rendering and input. Reads the engine; all rule changes go through Game actions. */
-import { T, CARDS, DEF, type CardId } from '../engine/rules.ts';
-import type { Forecast, Game, GameEvent, Possession, Summary } from '../engine/game.ts';
+import { T, CARDS, DEF, type CardId, type Token } from '../engine/rules.ts';
+import type { Forecast, Game, GameEvent, Possession, Snap, Summary } from '../engine/game.ts';
 import { IC, zoneIcon } from './icons.ts';
 import { cardArt, defenderPortrait } from './art.ts';
 import { createView } from './view3d.ts';
 import { previewPlay, readout, type Readout } from './preview.ts';
 import { cardIndexAt, enableCardDrag } from './drag.ts';
 import { announceBeat } from './beatReveal.ts';
+import { runTutorial, tutorialSeen, type TutorialStep } from './tutorial.ts';
 
 function $<E extends HTMLElement = HTMLElement>(s: string): E {
   const el = document.querySelector<E>(s);
@@ -15,10 +16,12 @@ function $<E extends HTMLElement = HTMLElement>(s: string): E {
 }
 const $opt = (s: string) => document.querySelector<HTMLElement>(s);
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const tk = (ic: string, txt: string, cls: string, label: string) => '<span class="tk ' + cls + '" title="' + label + '">' + ic + (txt ? '<b>' + txt + '</b>' : '') + '</span>';
+const CONNECTORS = { then: '<i class="cn" aria-label="then">&rarr;</i>', or: '<i class="cn">or</i>' };
+/* The chip's class is its icon's name, which is what colours it by resource. */
+const chip = ([icon, label]: Token, title: string) => '<span class="tk ' + icon + '" title="' + title + '">' + IC[icon] + (label ? '<b>' + esc(label) + '</b>' : '') + '</span>';
 function fxTokens(id: CardId) {
-  const c = CARDS[id];
-  return c.tok.map(t => tk(IC[t[0]], t[1], t[2] || '', esc(c.text))).join('');
+  const c = CARDS[id], title = esc(c.text);
+  return c.tok.map(line => '<span class="fxl">' + line.map(part => typeof part === 'string' ? CONNECTORS[part] : chip(part, title)).join('') + '</span>').join('');
 }
 const signed = (n: number) => (n > 0 ? '+' : '') + n;
 /* the previewed value when it differs from the current one */
@@ -28,7 +31,7 @@ const changed = <V>(now: V, next: V | undefined) => next !== undefined && next !
 export function startApp(newGame: () => Game): void {
   const RM = !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* sel is the tapped card, hover the card under the mouse, dragging the card being dragged; -1 for none */
-  let G = newGame(), sel = -1, hover = -1, dragging = -1, busy = false, howtoOpen = false, tipText = '';
+  let G = newGame(), sel = -1, hover = -1, dragging = -1, busy = false, tipText = '';
   const View = createView($('#stage'), RM);
   /* hover and drag are fleeting, so they win over a selection for what the readouts preview */
   const transient = () => dragging >= 0 ? dragging : hover;
@@ -40,7 +43,7 @@ export function startApp(newGame: () => Game): void {
   function nowLine(id: CardId) {
     const e = G.effectOf(id), o: string[] = [];
     if (e.space) o.push((e.space > 0 ? '+' : '') + e.space + ' Space'); if (e.relief) o.push('-' + e.relief + ' Pressure');
-    if (e.lean > 0 && !pos().leaning) o.push('he leans'); if (e.lean < 0) o.push('uses lean');
+    if (e.lean > 0 && !pos().leaning) o.push('adds lean'); if (e.lean < 0) o.push('removes lean');
     return o.join(', ');
   }
   const TIP = {
@@ -48,7 +51,7 @@ export function startApp(newGame: () => Game): void {
     press: () => '<b>Pressure.</b> Bring it down to 0 before the beat ends, or before you shoot. If you do not, you lose half your Space, and with no Space he steals the ball. It resets every beat.',
     rule: () => '<b>' + esc(pos().look.name) + '.</b> ' + esc(pos().look.rule) + ' This only lasts for the current beat.',
     space: () => '<b>Space.</b> It carries from beat to beat. Every point is +' + T.per + '% on your shot. Drive spends it to move in.',
-    lean: () => '<b>He is leaning.</b> Your shot is +' + T.lean.Arc + '% while it lasts, or +' + T.lean.Mid + '% from Mid, where you can pull up before he recovers. It stays until a card uses it: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
+    lean: () => '<b>He is leaning.</b> Your shot is +' + T.lean.Arc + '% while it lasts, or +' + T.lean.Mid + '% from Mid, where you can pull up before he recovers. It stays until a card removes it: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
     zone: () => '<b>Where you are.</b> Your shot starts at ' + T.base.Arc + '% from the Arc (worth 3), ' + T.base.Mid + '% from Mid and ' + T.base.Paint + '% in the Paint (worth 2), plus ' + T.per + '% per Space. The most a shot can be is ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. Mid is the pull-up spot: a lean is worth double there. Position carries between beats.',
   };
   function showTip(html: string) { tipText = html; renderInfo() }
@@ -66,7 +69,7 @@ export function startApp(newGame: () => Game): void {
   }
   function renderReadouts() {
     const next = previewHighlighted(), now = playing() ? readout(G) : null;
-    renderBeats(); renderTiles(now, next); renderShot(next); renderLeanBadge(now, next);
+    renderBeats(); renderTiles(now, next); renderShot(next); renderLeanBadge(now && leanDemo !== null ? { ...now, leaning: leanDemo } : now, next);
   }
   function renderBeats() {
     const el = $('#beats');
@@ -93,18 +96,46 @@ export function startApp(newGame: () => Game): void {
     let lab = '<span class="z">' + p.zone + ' ' + base + '%</span><span class="s">Space ' + keep + ' x ' + per + '% = ' + keep * per + '%</span>';
     if (risk) lab += '<span class="rk">' + risk + ' Space at risk' + (f.steal ? ': steal' : '') + '</span>';
     if (lean) lab += '<span class="l">Lean +' + lean + '%</span>';
-    if (setB) lab += '<span class="e">Set shot +' + setB + '%</span>';
     if (f.due) lab += '<span class="d">Due +' + f.due + '%</span>';
     if (close) lab += '<span class="rk">Close Out -' + close + '%</span>';
     return '<button class="sm" id="shotm" aria-label="Shot ' + shown + ' percent for ' + f.pts + '. Space ' + p.space + '.">' +
-      '<span class="smh"><span>Shot</span><b>' + shown + '%</b>' + (after != null && after !== shown ? '<u' + (after < shown ? ' class="down"' : '') + '>&rarr; ' + after + '%</u>' : '') + '<em>for ' + f.pts + ' · max ' + f.cap + '%</em></span>' +
-      '<span class="smb">' + bar + '</span><span class="sml">' + lab + '</span></button>';
+      '<span class="smh"><span>Shot</span><b>' + shown + '%</b>' + (after != null && after !== shown ? '<u' + (after < shown ? ' class="down"' : '') + '>&rarr; ' + after + '%</u>' : '') + '<em>for ' + f.pts + '</em></span>' +
+      '<span class="smb">' + bar + '</span><span class="smc" style="--cap:' + f.cap + '%"><b>max ' + f.cap + '%</b></span><span class="sml">' + lab + '</span></button>';
   }
   function renderShot(next: Readout | null) {
     const el = $('#shot');
     if (!playing()) { el.innerHTML = ''; return }
-    el.innerHTML = shotMeter(pos(), G.forecast(), next);
+    const demo = shotDemoSpace === null ? null : shotWithSpace(shotDemoSpace);
+    el.innerHTML = demo ? shotMeter(demo.p, demo.f, null) : shotMeter(pos(), G.forecast(), next);
     $('#shotm').onclick = () => showTip(TIP.space());
+  }
+  /* The tutorial's shot step fills and drains the meter by showing it for a made-up amount of Space. null: no demo. */
+  let shotDemoSpace: number | null = null;
+  /* The shot as it would be with this much Space and his Pressure cleared, worked out on a copy of the game. */
+  function shotWithSpace(space: number) {
+    const copy = G.fork(), p = copy.state.p!;
+    p.space = space; p.guard = p.look.press;
+    return { p, f: copy.forecast() };
+  }
+  const SHOT_DEMO = { tick: 220, holdTicks: 4, mostSpace: 20 };
+  function spaceToReachCeiling() {
+    let space = 0;
+    while (space < SHOT_DEMO.mostSpace && shotWithSpace(space).f.pct < shotWithSpace(space).f.cap) space++;
+    return space;
+  }
+  function demonstrateShotMeter() {
+    if (RM) return () => {};
+    const full = spaceToReachCeiling();
+    let space = 0, step = 1, hold = 0;
+    const show = () => { shotDemoSpace = space; renderShot(null) };
+    const timer = window.setInterval(() => {
+      if (hold) { hold--; return }
+      space += step;
+      if (space <= 0 || space >= full) { step = -step; hold = SHOT_DEMO.holdTicks }
+      show();
+    }, SHOT_DEMO.tick);
+    show();
+    return () => { clearInterval(timer); shotDemoSpace = null; renderReadouts() };
   }
   /* The tiles are built once and only refilled, so the Space change animation survives a hover. */
   const tiles = buildTiles($('#tiles'), key => showTip(TIP[key]()));
@@ -138,20 +169,25 @@ export function startApp(newGame: () => Game): void {
     const willLean = !!next && !now.leaning && next.leaning, willUse = !!next && now.leaning && !next.leaning;
     if (!now.leaning && !willLean) return '';
     const shown = willLean && next ? next : now, bonus = T.lean[shown.zone];
-    const [cls, label] = willLean ? [' ghost', 'Leans'] : willUse ? [' used', 'Used'] : ['', 'Leaning'];
-    const tip = 'Leaning: +' + bonus + '% on your shot until a card uses it.';
+    const [cls, label] = willLean ? [' ghost', 'Leans'] : willUse ? [' used', 'Removed'] : ['', 'Leaning'];
+    const tip = 'Leaning: +' + bonus + '% on your shot until a card removes it.';
     return '<button class="lean' + cls + '" title="' + tip + '" aria-label="' + tip + '">' + IC[shown.side === 'Left' ? 'leanLeft' : 'leanRight'] + '<span><b>' + label + '</b><em>+' + bonus + '% shot</em></span></button>';
   }
+  function cardFace(id: CardId, cost: number, footer: string) {
+    const c = CARDS[id];
+    return cardArt(id) + '<span class="cost' + (cost ? '' : ' free') + '" title="Energy cost">' + IC.mom + cost + '</span>' +
+      '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + footer + '</span></span>';
+  }
+  /* A card to look at, outside the hand: its printed cost, nothing live, not playable. */
+  const exampleCard = (id: CardId) => '<span class="card example" role="img" aria-label="' + esc(CARDS[id].name + '. ' + CARDS[id].text) + '">' + cardFace(id, CARDS[id].cost, '') + '</span>';
+  const exampleCards = (...ids: CardId[]) => '<div class="tut-cards">' + ids.map(exampleCard).join('') + '</div>';
   function cardHTML(id: CardId, i: number) {
     const c = CARDS[id]; let cls = 'card', ft = '';
     const cp = G.canPlay(i);
     if (!cp.ok) { cls += ' off'; ft = '<span class="why">' + esc(cp.reason) + '</span>' }
     else { const n = nowLine(id); if (n) ft = '<span class="now">Now: <b>' + n + '</b></span>' }
     if (i === sel) cls += ' sel';
-    const cost = G.costOf(id);
-    return '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' + cardArt(id) +
-      '<span class="cost' + (cost ? '' : ' free') + '" title="Energy cost">' + IC.mom + cost + '</span>' +
-      '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + ft + '</span></span></button>';
+    return '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' + cardFace(id, G.costOf(id), ft) + '</button>';
   }
   function renderHand() {
     const h = $('#hand'); const sl = h.scrollLeft;
@@ -202,38 +238,54 @@ export function startApp(newGame: () => Game): void {
     } else { eb.disabled = true; eb.classList.remove('nudge'); sb.disabled = true; eb.innerHTML = 'End beat<small>&nbsp;</small>'; sb.innerHTML = IC.ball + 'Shoot<small>&nbsp;</small>' }
   }
   function renderLog(text?: string) { $('#log').textContent = text ?? (G.state.log || '') }
-  function renderAll() { renderHUD(); renderReadouts(); renderHand(); renderInfo(); renderAct(); renderLog(); View.rest(G.state.phase, G.snap()); renderSheet() }
+  function renderAll() { renderHUD(); renderReadouts(); renderHand(); renderInfo(); renderAct(); renderLog(); View.rest(G.state.phase, shownSnap()); renderSheet() }
+  /* The tutorial's lean step shows him leaning or square whatever the game says, without touching the game. null: no demo. */
+  let leanDemo: boolean | null = null;
+  function shownSnap(): Snap | null {
+    const s = G.snap();
+    return s && leanDemo !== null && playing() ? { ...s, lean: leanDemo ? readout(G).side : 'Square' } : s;
+  }
+  const LEAN_DEMO = { move: 450, leaning: 1700, square: 900 };
+  function demonstrateLean() {
+    let timer = 0;
+    function show(leaning: boolean) {
+      leanDemo = leaning; renderReadouts();
+      const s = shownSnap(); if (s) View.glide(s, RM ? 0 : LEAN_DEMO.move);
+      if (!RM) timer = window.setTimeout(() => show(!leaning), LEAN_DEMO.move + (leaning ? LEAN_DEMO.leaning : LEAN_DEMO.square));
+    }
+    show(true);
+    return () => { clearTimeout(timer); leanDemo = null; renderReadouts(); const s = shownSnap(); if (s) View.glide(s, 0) };
+  }
 
   /* sheets */
   function openSheet(html: string) { $('#shc').innerHTML = html; $('#sheet').classList.add('on'); $opt('#shc button')?.focus({ preventScroll: true }) }
   function closeSheet() { $('#sheet').classList.remove('on'); $('#shc').innerHTML = '' }
-  const LEGEND: [string, string][] = [[IC.mom, 'Energy: ' + T.energy + ' each beat'], [IC.sep, 'Space: banked, +' + T.per + '% each'], [IC.press, 'Pressure: clear it each beat'], [IC.eye, 'This beat only: his threat'], [IC.mom, 'Unspent at the Arc: set shot'], [IC.leanRight, 'Lean: +' + T.lean.Arc + '% shot, or use it'], [IC.in, 'Move in a zone'], [IC.out, 'Move out a zone']];
-  function howto(btn: string) {
-    return '<h2>How to play</h2>' +
-      '<p>Score <b>' + T.target + ' points in ' + T.poss + ' possessions</b>. The game ends early if the target goes out of reach.</p><ul>' +
-      '<li><b>A possession is up to ' + T.beats + ' beats.</b> Each beat you draw ' + T.draw + ' cards and get ' + T.energy + ' energy.</li>' +
-      '<li><b>Space and position carry from beat to beat.</b> Your shot is a base for where you stand (Arc ' + T.base.Arc + '% for 3, Mid ' + T.base.Mid + '% and Paint ' + T.base.Paint + '% for 2) plus ' + T.per + '% per Space. Each spot has a ceiling: ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid, ' + T.cap.Paint + '% in the Paint.</li>' +
-      '<li><b>Each beat he brings Pressure and one threat.</b> Clear the Pressure or you lose half your Space, and with no Space he steals the ball. The threat changes a rule for that beat only.</li>' +
-      '<li><b>Lean.</b> Some moves make him lean. While he leans your shot is +' + T.lean.Arc + '%, and +' + T.lean.Mid + '% from Mid. It lasts until you use it: Drive moves in for free, Snatch Back gives +7 Space, Spin Move clears his Pressure.</li>' +
-      '<li><b>Shoot whenever you like.</b> The current beat is settled first.</li>' +
-      '<li><b>Set shot.</b> From the Arc, each energy you have not spent when you shoot adds +' + T.set + '% and lifts the ceiling, up to ' + (T.cap.Arc + T.set * T.energy) + '%.</li>' +
-      '<li><b>Due.</b> Miss, and ' + Math.round(T.dueShare * 100) + '% of that shot is added to your next one and its ceiling. It keeps building until you make one.</li>' +
-      '<li><b>Order matters.</b> Openers want to go first, Hesitation doubles what you made this beat, Drive spends Space to move in, and Stepback or Back It Out give ground back. Each card shows what it would do right now.</li>' +
-      '</ul>' +
-      '<div class="lg">' + LEGEND.map(x => '<span>' + x[0] + x[1] + '</span>').join('') + '</div>' +
-      '<div class="row"><button class="big go" id="hgo">' + btn + '</button></div>';
-  }
-  function showHowto() { howtoOpen = true; openSheet(howto('Got it')); $('#hgo').onclick = () => { howtoOpen = false; closeSheet(); renderSheet() } }
+  /* tutorial */
+  const tutorialSteps = (): TutorialStep[] => [
+    { target: '#score', title: 'Welcome to Iso Night', body: '<p>Iso Night is a 1v1 basketball deckbuilding game. You have a limited number of possessions to score a target number of points.</p>' },
+    { target: '.steps', title: 'Three beats', body: '<p>Each possession is up to ' + T.beats + ' beats. Every beat you draw a new hand and get your energy back. This bar shows which beat you are on.</p>' },
+    { target: '.rule', title: 'Defensive look', body: '<p>Each beat the defender shows a look. It changes one rule for that beat only, so read it before you play.</p>' },
+    { target: '.tile.energy', title: 'Energy', body: '<p>Cards cost energy, shown in the corner of each card. You get ' + T.energy + ' each beat.</p>' },
+    { target: '.tile.space', title: 'Space', body: '<p>Build Space from your defender by playing certain cards. Each point of Space adds a ' + T.per + '% chance to make your shot and carries into the next beat.</p>' + exampleCards('hesi') },
+    { target: '.tile.press', title: 'Pressure', body: '<p>The defender brings Pressure every beat. If you end a beat with any Pressure you lose half your Space, or, if you have 0 Space, the ball is stolen for a turnover. Cards like this clear it.</p>' + exampleCards('protect') },
+    { target: '#shot', stage: demonstrateShotMeter, title: 'Your shot', body: '<p>The shot meter shows your chance to score. Increase it by clearing Pressure and building Space.</p>' },
+    { target: '#shoot', title: 'Shoot', body: '<p>Press Shoot when you like your chances. Make or miss, the possession is over.</p>' },
+    { target: '#end', title: 'End beat', body: '<p>Done playing cards but not ready to shoot? End the beat to face a new look with a fresh hand. Your accumulated Space and position on the court carry over between beats.</p>' },
+    { target: () => View.himBounds(), stage: demonstrateLean, title: 'Lean', body: '<p>Some cards make your defender lean. This adds ' + T.lean.Arc + '% to your shot percentage, or some cards have extra bonuses against a leaning defender.</p>' + exampleCards('inout', 'spin') },
+  ];
+  let tutorialDue = !tutorialSeen();
+  function startTutorial() { tutorialDue = false; runTutorial(tutorialSteps()) }
+  /* Its steps point at the play screen, so between possessions it waits for the next beat to start. */
+  function replayTutorial() { if (playing()) startTutorial(); else tutorialDue = true }
   const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
   /* The engine ends the game as soon as the target cannot be reached, which can leave possessions unplayed. */
   const lossReason = (m: Summary) => m.possLeft > 0
     ? 'Out of reach: ' + plural(m.possLeft, 'possession') + ' left cannot make up ' + plural(m.target - m.score, 'point') + '.'
     : 'Out of possessions.';
   function renderSheet() {
-    if (howtoOpen || busy) return;
+    if (busy) return;
     const S = G.state, ph = S.phase;
-    if (ph === 'play') { closeSheet(); return }
-    if (ph === 'intro') { openSheet(howto('Start')); $('#hgo').onclick = () => act(() => G.start()); return }
+    if (ph !== 'summary' && ph !== 'won' && ph !== 'lost') { closeSheet(); return }
     const m = S.summary!;
     const title = m.kind === 'steal' ? 'Stolen' : m.made ? (m.pts === 3 ? 'Three!' : 'Bucket') : 'Missed';
     let h = '<h2 class="' + (m.made ? 'win' : m.kind === 'steal' ? 'bad' : '') + '">' + title + '</h2><div class="pts">+' + m.points + '</div>';
@@ -248,26 +300,34 @@ export function startApp(newGame: () => Game): void {
     $('#sgo').onclick = () => act(() => { G = newGame(); return G.start() });
   }
   let announcedBeat = '';
-  function announceNewBeat() {
-    if (!playing()) { announcedBeat = ''; return }
-    const p = pos(), beat = G.state.possNo + ':' + p.beat;
-    if (beat === announcedBeat) return;
+  function newBeatStarted(): boolean {
+    if (!playing()) { announcedBeat = ''; return false }
+    const beat = G.state.possNo + ':' + pos().beat;
+    if (beat === announcedBeat) return false;
     announcedBeat = beat;
+    return true;
+  }
+  /* A waiting tutorial takes the place of the beat announcement, since its first steps cover the same ground. */
+  function greetNewBeat() {
+    if (!newBeatStarted()) return;
+    if (tutorialDue) { startTutorial(); return }
+    const p = pos();
     announceBeat($('#stage'), $('#beats'), { beat: p.beat, beats: T.beats, look: p.look.name, rule: p.look.rule });
   }
   function act(fn: () => GameEvent[]) {
     if (busy) return;
     const evs = fn(); if (!evs.length) { renderAll(); return }
     sel = hover = -1; tipText = ''; busy = true; $('#app').classList.add('busy'); closeSheet();
-    View.play(evs, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll(); announceNewBeat() });
+    View.play(evs, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll(); greetNewBeat() });
   }
   $('#end').onclick = () => act(() => G.endBeat());
   $('#shoot').onclick = () => act(() => G.shoot());
-  $('#help').onclick = () => showHowto();
+  $('#help').onclick = replayTutorial;
   View.himStatus.onclick = () => showTip(TIP.lean());
   listenToHand($('#hand'));
 
   renderAll();
+  act(() => G.start());
 }
 
 type TileKey = 'energy' | 'press' | 'space' | 'zone';

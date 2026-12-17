@@ -122,7 +122,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tl svg{width:1.4em;height:1.4em}
 .ts{margin-left:auto;padding-left:6px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--mute)}
 .tv{display:flex;align-items:baseline;gap:.15em;white-space:nowrap;font:400 var(--tile-v)/1 var(--disp);letter-spacing:.5px}
-.tv b{font-weight:400;color:var(--act);transform-origin:30% 80%}
+.tv b{font-weight:400;color:var(--c);transform-origin:30% 80%}
 .tv u{font-size:.8em;text-decoration:none;color:var(--after)}
 .tile.zone .tv{font-size:var(--zone-v)}
 .tile[data-state=down] .tv u{color:var(--press)}
@@ -159,10 +159,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .smb .g{background-color:#7dffb055;background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0);outline:2px dashed var(--after);outline-offset:-2px}
 .smb .mk{width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 0 1px var(--bg),0 0 8px #fff}
 .smb .cap{width:0;border-left:2px dotted #ffffffaa}
+/* The ceiling's label hangs under the dotted line, its caret on the line and its text to the left, where there is always room. */
+.smc{position:relative;display:block;height:15px;margin:-3px 0 2px}
+.smc b{position:absolute;right:calc(100% - var(--cap));translate:5px 0;display:flex;align-items:center;gap:3px;font:700 12px/15px var(--font);color:var(--mute);white-space:nowrap;transition:right .2s}
+.smc b::after{content:"";border:5px solid transparent;border-top:0;border-bottom:7px solid #ffffffcc}
 .sml{display:flex;flex-wrap:wrap;gap:3px 11px;font:600 11px/1.2 var(--font);color:var(--mute)}
 .sml span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:-1px;transform:skewX(var(--skew))}
-.sml .z::before{background:var(--zone-seg)}.sml .s::before{background:var(--space)}.sml .l::before{background:var(--lean)}.sml .e::before{background:var(--act)}.sml .rk::before{background:var(--press)}.sml .d::before{background:var(--due)}
-.sml .s,.sml .e,.sml .d{color:var(--ink)}.sml .rk{color:#ff9db0}
+.sml .z::before{background:var(--zone-seg)}.sml .s::before{background:var(--space)}.sml .l::before{background:var(--lean)}.sml .rk::before{background:var(--press)}.sml .d::before{background:var(--due)}
+.sml .s,.sml .d{color:var(--ink)}.sml .rk{color:var(--press)}
 
 /* ========== Beat announcement: pops over the court, then recedes into the beat bar ========== */
 .beat-pop{position:fixed;z-index:20;translate:-50% -50%;display:grid;justify-items:center;gap:4px;width:max-content;max-width:min(92vw,620px);padding:14px 26px 16px;text-align:center;pointer-events:none;border:2px solid var(--act);border-radius:8px;background:#14101cf2;box-shadow:var(--glow) #ffd21f66,0 18px 50px #000c;animation:beat-pop-in .22s cubic-bezier(.2,1.4,.4,1)}
@@ -174,6 +178,28 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .bp-steps i.now{color:var(--act-ink)}
 .bp-steps::before{content:"";position:absolute;top:0;bottom:0;left:0;width:var(--step);border-radius:999px;background:var(--act);translate:calc(var(--at) * var(--step));transition:translate .35s cubic-bezier(.3,0,.2,1)}
 @keyframes beat-pop-in{from{scale:.6;opacity:0}}
+
+/* ========== Tutorial: a spotlight on one element and a box beside it ========== */
+.tut{position:fixed;inset:0;z-index:30}
+/* The dimming is the spotlight's own shadow, so the lit element shows through undimmed. */
+.tut-spot{position:fixed;border:2px solid var(--act);border-radius:8px;box-shadow:0 0 0 200vmax #07050bd9,var(--glow) #ffd21faa;pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+.tut-spot[hidden]{display:block;left:50%;top:50%;width:0;height:0;border:0}
+.tut-box{position:fixed;width:min(calc(100vw - 16px),440px);padding:14px 16px 12px;border:2px solid var(--brand);border-radius:8px;background:var(--panel);box-shadow:0 18px 50px #000c}
+.tut-count{font:700 12px/1 var(--font);letter-spacing:1.5px;color:var(--mute)}
+.tut-box h2{margin:4px 0 6px;font:400 30px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;color:var(--act)}
+.tut-body p{margin:0 0 10px;font-size:16px;line-height:1.35}
+.tut-cards{display:flex;justify-content:center;gap:10px;margin-bottom:10px}
+/* As tall as its text needs, under a short art panel, so the box stays small enough to sit beside its target. */
+.card.example{--card-w:156px;--token:14px;flex:0 0 var(--card-w);height:auto;pointer-events:none}
+/* A phone has less room under the tiles, so its example art is shorter and its text a little smaller. */
+.card.example .art{flex:0 0 50px}
+.tut-cards{align-items:flex-start}
+@media (max-width:719px){.tut-body p{font-size:15px}}
+@media (min-width:720px){.card.example{--card-w:190px}.card.example .art{flex-basis:72px}}
+.card.example p{display:block}.card.example .ft{display:none}
+.tut-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tut-skip{min-height:44px;padding:0 6px;font-size:14px;color:var(--mute);text-decoration:underline}
+.tut-next{min-width:120px;min-height:48px}
 
 /* ========== Actions: End beat and Shoot ========== */
 #act{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;padding:0 4px}
@@ -213,13 +239,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .card.sel,.card.dragging{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88;opacity:1}
 #hand .card.sel{transform:translateY(-12px)}
 /* effect tokens */
-.fx{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
+.fx{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.fxl{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.cn{font:700 calc(var(--token) * .8)/1 var(--font);font-style:normal;text-transform:uppercase;color:var(--mute)}
 .tk{position:relative;display:inline-flex;align-items:center;gap:2px;padding:2px 5px;border-radius:3px;background:#ffffff14;color:var(--ink);font:400 var(--token)/1 var(--disp);letter-spacing:.4px}
 .tk svg{width:1.1em;height:1.1em}
 .tk b{font-weight:400;white-space:nowrap}
-.tk.neg{color:var(--press)}.tk.hl{color:var(--pos)}.tk.gd{color:#ff9db0}.tk.ln{color:var(--lean)}
-.tk.ctr{outline:1.5px dashed var(--act);outline-offset:-1px;color:var(--act)}
-.tk.use{color:var(--lean);outline:1.5px solid var(--lean);outline-offset:-1px}
+/* Chips take the colour of the resource they are about. Yellow is energy only. */
+.tk.sep{color:var(--space)}.tk.press{color:var(--press)}.tk.leanRight{color:var(--lean)}.tk.mom{color:var(--act)}.tk.in,.tk.out{color:var(--pos)}
 
 /* ========== Sheets: how to play, possession summary, game over ========== */
 #sheet{position:fixed;inset:0;z-index:5;display:none;background:#07050bcc;align-items:flex-end;justify-content:center}
@@ -227,15 +254,12 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .sh{width:100%;max-width:560px;max-height:92%;overflow:auto;background:linear-gradient(170deg,#24123a,var(--panel) 40%);border-top:3px solid var(--brand);box-shadow:0 0 30px #c13cff55;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
 .sh h2{margin:0 0 6px;font:400 42px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;text-shadow:2px 2px 0 var(--brand)}
 .sh h2.win{color:var(--act)}.sh h2.bad{color:var(--press)}
-.sh p,.sh li{font-size:16px;line-height:1.45;color:#ddd3ec}
-.sh ul{padding-left:18px;margin:8px 0}
+.sh p{font-size:16px;line-height:1.45;color:#ddd3ec}
 .sh .pts{font:400 60px/1 var(--disp);color:var(--act);text-shadow:0 0 14px #ffd21f88}
 .sh .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .sh .row .big{flex:1}
 .go{--edge:#fff3a8;--fill:var(--act);color:var(--act-ink)}
 .tag{display:inline-block;font:400 20px/1 var(--disp);letter-spacing:1px;padding:5px 10px;background:var(--act);color:var(--act-ink);margin:2px 4px 2px 0;text-transform:uppercase;transform:skewX(var(--skew))}
-.lg{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:8px 0}
-.lg span{display:flex;align-items:center;gap:7px;font-size:14px;line-height:1.2;color:#ddd3ec}.lg svg{width:22px;height:22px;color:var(--brand-hot)}
 
 /* ========== Hover and drag ========== */
 #hand .card{transform-origin:50% 100%;touch-action:pan-x;user-select:none;-webkit-user-select:none}
@@ -296,7 +320,6 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   #sheet{align-items:center;padding:24px}
   .sh{max-width:860px;border:2px solid var(--brand);padding:28px 32px}
   .sh h2{font-size:52px}
-  .lg{grid-template-columns:repeat(3,1fr)}
 }
 
 /* ========== Desktop (1000px+) ========== */

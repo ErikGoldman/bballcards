@@ -61,8 +61,10 @@ export const LOOKS: readonly LookDef[] = [
 ];
 
 export type TokenIcon = 'sep' | 'leanRight' | 'draw' | 'in' | 'out' | 'press' | 'mom';
-/* [icon, label, style] shown on the card face */
-export type Token = readonly [TokenIcon, string, string?];
+/* A chip on the card face: [icon, label]. The icon says which resource it is about, and so its colour. */
+export type Token = readonly [TokenIcon, string];
+/* One row of chips, read left to right. 'then' is drawn as an arrow, 'or' as the word. */
+export type TokenLine = readonly (Token | 'then' | 'or')[];
 
 export interface CardDef {
   name: string;
@@ -83,7 +85,7 @@ export interface CardDef {
   /* playable only when his Pressure exceeds your Space */
   needsHeat?: boolean;
   text: string;
-  tok: readonly Token[];
+  tok: readonly TokenLine[];
 }
 
 export type CardId =
@@ -91,17 +93,17 @@ export type CardId =
   | 'stepback' | 'backout' | 'protect' | 'pump' | 'sizeup';
 
 export const CARDS: Record<CardId, CardDef> = {
-  crossover: { name: 'Crossover', cost: 1, dribble: true, lean: true, text: '+3 Space, or +5 as your first card this beat. He leans.', tok: [['sep', '+3'], ['sep', '+5 first', 'ctr'], ['leanRight', 'Lean', 'ln']] },
-  inout: { name: 'In-and-Out', cost: 1, dribble: true, lean: true, draw: 1, text: 'He leans. Draw 1.', tok: [['leanRight', 'Lean', 'ln'], ['draw', '+1']] },
-  hesi: { name: 'Hesitation', cost: 1, freeze: true, dribble: true, text: 'Double the Space you made this beat.', tok: [['sep', 'x2 beat']] },
-  drive: { name: 'Drive', cost: 0, spend: 3, move: 'in', text: 'Spend 3 Space to move in a zone. If he is leaning, use the lean instead.', tok: [['sep', '-3', 'neg'], ['leanRight', 'or use', 'use'], ['in', '', 'hl']] },
-  snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'Use his lean: +7 Space.', tok: [['leanRight', 'use', 'use'], ['sep', '+7']] },
-  spin: { name: 'Spin Move', cost: 2, text: 'Use his lean: clear all his Pressure. Not leaning: -2 Pressure.', tok: [['leanRight', 'use', 'use'], ['press', 'clear', 'gd'], ['press', '-2 if not', 'ctr']] },
-  stepback: { name: 'Stepback', cost: 1, move: 'out', text: '+5 Space. Move out a zone. Inside the Arc only.', tok: [['sep', '+5'], ['out', '', 'hl']] },
-  backout: { name: 'Back It Out', cost: 1, move: 'out', text: '-6 Pressure. Move out a zone. Inside the Arc only.', tok: [['press', '-6', 'gd'], ['out', '', 'hl']] },
-  protect: { name: 'Protect the Ball', cost: 1, text: '-5 Pressure.', tok: [['press', '-5', 'gd']] },
-  pump: { name: 'Pump Fake', cost: 0, lean: true, needsHeat: true, text: 'Only when his Pressure is higher than your Space: he leans.', tok: [['press', '> Space', 'ctr'], ['leanRight', 'Lean', 'ln']] },
-  sizeup: { name: 'Size Up', cost: 1, draw: 2, text: 'Draw 2. Free as your first card this beat.', tok: [['draw', '+2'], ['mom', '0 first', 'ctr']] },
+  crossover: { name: 'Crossover', cost: 1, dribble: true, lean: true, text: '+3 Space, or +5 as your first card this beat. Add lean.', tok: [[['sep', '+5/+3'], ['leanRight', 'Lean']]] },
+  inout: { name: 'In-and-Out', cost: 1, dribble: true, lean: true, draw: 1, text: 'Add lean. Draw 1.', tok: [[['leanRight', 'Lean'], ['draw', '+1']]] },
+  hesi: { name: 'Hesitation', cost: 1, freeze: true, dribble: true, text: 'Double the Space you made this beat.', tok: [[['sep', 'x2 beat']]] },
+  drive: { name: 'Drive', cost: 0, spend: 3, move: 'in', text: 'Spend 3 Space to move in a zone. If he is leaning, remove the lean instead.', tok: [[['sep', '-3'], 'or', ['leanRight', 'remove lean'], ['in', '']]] },
+  snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'Remove lean: +7 Space.', tok: [[['leanRight', 'remove lean'], 'then', ['sep', '+7']]] },
+  spin: { name: 'Spin Move', cost: 2, text: 'Remove lean and clear all Pressure. Not leaning: -2 Pressure.', tok: [[['leanRight', 'remove lean'], 'then', ['press', 'clear']], ['or', ['press', '-2']]] },
+  stepback: { name: 'Stepback', cost: 1, move: 'out', text: '+5 Space. Move out a zone. Inside the Arc only.', tok: [[['sep', '+5'], ['out', '']]] },
+  backout: { name: 'Back It Out', cost: 1, move: 'out', text: '-6 Pressure. Move out a zone. Inside the Arc only.', tok: [[['press', '-6'], ['out', '']]] },
+  protect: { name: 'Protect the Ball', cost: 1, text: '-5 Pressure.', tok: [[['press', '-5']]] },
+  pump: { name: 'Pump Fake', cost: 0, lean: true, needsHeat: true, text: 'Only when his Pressure is higher than your Space: add lean.', tok: [[['press', '> Space'], 'then', ['leanRight', 'Lean']]] },
+  sizeup: { name: 'Size Up', cost: 1, draw: 2, text: 'Draw 2. Free as your first card this beat.', tok: [[['draw', '+2'], ['mom', '0 first']]] },
 };
 
 export const DECK: readonly CardId[] = ['crossover', 'crossover', 'inout', 'hesi', 'drive', 'drive', 'snatch', 'spin', 'stepback', 'stepback', 'backout', 'protect', 'protect', 'pump', 'sizeup'];

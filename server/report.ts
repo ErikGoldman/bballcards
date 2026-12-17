@@ -1,15 +1,15 @@
-/* Prints play stats for one build (default: the newest). node server/report.ts [build] */
-import { resolve } from 'node:path';
-import { openDb } from './db.ts';
+/* Prints play stats for one build (default: the newest) from a SQLite file: node server/report.ts [build]
+   DB_PATH picks the file; by default it is the copy of the deployed database that `npm run pull` makes. */
+import { openSqliteFile, PULLED_DB } from './sqliteFile.ts';
 import { builds, stats } from './queries.ts';
 
-const db = openDb(process.env.DB_PATH ?? resolve(import.meta.dirname, '../data/iso-night.db'));
-const all = builds(db);
+const sql = openSqliteFile(process.env.DB_PATH || PULLED_DB);
+const all = await builds(sql);
 console.log('Builds (newest first):');
 console.table(all);
 const build = process.argv[2] ?? all[0]?.build;
 if (!build) { console.log('No games logged yet.'); process.exit(0) }
-const s = stats(db, String(build));
+const s = await stats(sql, String(build));
 console.log(`\nBuild ${build}`);
 console.table([s.games]);
 console.log('Possession outcomes:');

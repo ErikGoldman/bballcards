@@ -4,15 +4,17 @@ A prototype deckbuilder about one-on-one basketball offense, in the spirit of Sl
 
 ## Files and commands
 
-A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files directly (type stripping), so the sim, tests and server need no build step.
+A TypeScript project built with Vite, deployed as a Cloudflare Worker with a D1 database. Node 24 or newer runs the `.ts` files directly (type stripping), so the sim, tests and scripts need no build step.
 
 - `npm run dev`: the game with hot reload. Analytics posts are proxied to `localhost:8787`, so run `npm run serve` alongside to collect them.
 - `npm run build`: type-checks (`tsconfig.json` for the browser, `tsconfig.node.json` for node code) and builds into `dist/`.
-- `npm run serve`: serves `dist/` and collects analytics into SQLite (`node:sqlite`, no dependencies). Env: `PORT` (8787), `DB_PATH` (`data/iso-night.db`), `ADMIN_TOKEN` (if set, required as `Authorization: Bearer` on every `GET /api` route).
+- `npm run serve`: builds, then runs the Worker locally with Wrangler on port 8787: the game from `dist/` plus the analytics API, with a local D1 database kept under `.wrangler/`. The read API's token comes from `.dev.vars` (`ADMIN_TOKEN=...`, not committed).
+- `npm run deploy`: refuses if anything is uncommitted, then builds, applies new migrations to the deployed database and deploys. One-time setup: `npx wrangler login`, `npx wrangler d1 create iso-night` (put the id it prints in `wrangler.jsonc`), `npx wrangler secret put ADMIN_TOKEN`.
+- `npm run pull`: copies the deployed database to `data/iso-night-live.db` (`-- --local` copies the local one instead).
 - `npm run sim -- [runs] [target] [possessions]`: balance and robustness check (`SHOOT_AT` env sets the bots' shot threshold). It imports the engine directly.
 - `npm run sim:ahead -- [runs] [target] [possessions]`: the same check with the slow look-ahead bot only (`BOTS` env picks bots: `plan`, `first`, `ahead`).
-- `npm test`: replay and server tests.
-- `npm run report [build]`: prints play stats from the database.
+- `npm test`: engine, replay, preview and API tests. The API tests run the same handler against an in-memory SQLite database built from `migrations/`.
+- `npm run report [build]`: prints play stats from a SQLite file: the pulled copy by default, or `DB_PATH`. Games recorded before the move to Cloudflare are in `data/iso-night.db`.
 
 ## How the code is laid out
 
@@ -21,6 +23,7 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 - **UI** (`src/ui/app.ts`): `renderHUD` (top bar: score to go and possessions left), `renderBeats` (beat tracker and this beat's rule), `renderTiles` (Energy, Pressure, Space and Position tiles, built once by `buildTiles` and refilled), `renderShot` (`shotMeter`), `renderHand`, `renderInfo` (the highlighted card's text), `renderAct` (End beat and Shoot), `renderSheet`. Cards are played by dragging them out of the hand; a tap or click only selects, to preview. "Play again" builds a new game, with a new seed, through the factory passed to `startApp`.
 - **Card previews** (`src/ui/preview.ts`): hovering, selecting or dragging a card plays it on a `fork()` and shows the difference on Energy, Space, Pressure, zone, lean and the shot. The readout leaves out the hand on purpose, since a fork keeps the real deck order and would reveal draws. `test/preview.test.ts` checks that previews change nothing, log nothing and leave the rng alone.
 - **Drag to play** (`src/ui/drag.ts`): pointer events, so mouse and touch both work; releasing above the hand plays the card. A press that moves less than 8px is a tap and selects, as before.
+- **Tutorial** (`src/ui/tutorial.ts`): ten steps, each spotlighting one part of the play screen (the last poses the defender leaning through `demonstrateLean`); the steps themselves are `tutorialSteps()` in `app.ts`. There is no intro screen: the game starts on load, and on a player's first visit the tutorial runs on the first beat in place of the beat announcement, then sets `isoNight.tutorialSeen` in localStorage. The ? button runs it again.
 - **Beat announcement** (`src/ui/beatReveal.ts`): when a beat starts, the new look pops up over the court with the beat marker stepping forward, then shrinks into the beat bar. Skipped under reduced motion. The End beat button pulses (`.nudge`) when energy is 0 or no card in hand is playable.
 - **3D view** (`src/ui/view3d.ts`): cosmetic. It reads `snap()` from the engine and plays event animations, and keeps `himStatus` (the lean badge) over the defender's head. three.js r128 is bundled from npm. It falls back to a flat 2D court if WebGL is unavailable.
 - **Art** (`src/ui/art.ts`): placeholders only. Each card's art panel comes from its `CARD_ART` entry (a tone and an icon) through `cardArt()`, and the defender's portrait from `defenderPortrait()`; swap those for real images.
@@ -31,8 +34,9 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 - **What is logged** (`src/analytics/log.ts`): per game, a header with the seed, an anonymous client id (localStorage), a session id (page load) and the build: the git commit the bundle was built from, with `-dirty` if there were uncommitted changes, or `dev` with no commits. For every action that changed something: the action, what the player saw when choosing (each card in hand with cost, playability and reason, and its live effect; the shot forecast; Pressure left), the engine events, a path-level diff of the state, and the full state after.
 - **Reading old games**: entries carry the state and each card's live cost and effect, so they say what happened even after card values change. For the card definitions themselves, check out the game's build; with that code, `replay()` in `src/analytics/replay.ts` re-runs a game exactly from its seed and actions. Deploy only committed builds, since a `-dirty` build cannot be traced to exact code.
 - **Recording** (`recorder.ts`) wraps a `Game`, so the UI is unaware of it. **Uploading** (`uploader.ts`) is best effort: it batches entries with the small game header, keeps them queued while offline, and beacons them when the tab is hidden. The server ignores a repeated `(gameId, seq)`, so resending is safe. Set `VITE_ANALYTICS_URL` at build time to post somewhere other than `/api/log` on the same origin (the server sends no CORS headers yet).
-- **Storage** (`server/db.ts`): tables `games` (one row each, with its build and the latest phase and score) and `entries` (one row per action, whole entry as JSON). Query with SQLite's JSON functions; `server/queries.ts` has examples. Stats are always split by build.
-- **Read API**: `GET /api/builds`, `GET /api/stats?build=<build>` (default: newest), `GET /api/games?limit=`, `GET /api/games/<id>` (header fields and every entry).
+- **Storage**: tables `games` (one row each, with its build and the latest phase and score) and `entries` (one row per action, whole entry as JSON), defined in `migrations/`; a schema change is a new numbered file there. Query with SQLite's JSON functions; `server/queries.ts` has examples. Stats are always split by build.
+- **Server** (`server/`): `api.ts` is the whole API as a function from a web `Request` to a `Response`, over the small `Sql` interface in `sql.ts`. `worker.ts` gives it D1 (`d1.ts`); the tests and the report give it a SQLite file (`sqliteFile.ts`). Static files never reach the Worker: Cloudflare serves `dist/` first. `store.ts` writes an upload in three statements however many entries it holds, because a free Worker gets 50 D1 queries per request.
+- **Read API** (every route needs `Authorization: Bearer <ADMIN_TOKEN>`, and is closed if no token is configured): `GET /api/builds`, `GET /api/stats?build=<build>` (default: newest), `GET /api/games?limit=`, `GET /api/games/<id>` (header fields and every entry).
 - If `LOG_SCHEMA` changes shape, bump it so old rows can be told apart.
 
 ## Current rules
@@ -53,22 +57,22 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 - **Pressure**: each look brings a Pressure number. Cards reduce it. If any is left when the beat settles, you lose half your Space, rounded against you, and with 0 Space he steals the ball. Shooting settles the current beat first.
 - **Looks** (Pressure plus one rule for that beat): Reach In (dribble moves cost 1 more), Body Up (Drive costs 2 more Space), Wall Up (no Drive), Close Out (shots 15% worse except in the Paint), Sag Off (first 3 Space made is lost), Trap (draw 1 fewer).
 - **Due**: rubber banding for cold streaks. A missed shot banks a fifth of its percentage (`T.dueShare`) as Due, which is added to the next shot and its ceiling (never past 100%). Misses stack; a make clears it. A steal does not change it. It is shown as its own segment on the shot meter, so the displayed percentage is always the real chance.
-- **Lean**: a status on the defender. It gives the shot bonus above and lasts until a card uses it.
+- **Lean**: a status on the defender. It gives the shot bonus above and lasts until a card removes it.
 
 ### Starter deck (15 cards)
 
 | Card | Cost | Effect |
 |---|---|---|
-| Crossover x2 | 1 | +3 Space, or +5 as the first card this beat. He leans. |
-| In-and-Out | 1 | He leans. Draw 1. |
+| Crossover x2 | 1 | +3 Space, or +5 as the first card this beat. Add lean. |
+| In-and-Out | 1 | Add lean. Draw 1. |
 | Hesitation | 1 | Double the Space you made this beat. |
-| Drive x2 | 0 | Spend 3 Space to move in a zone. If he is leaning, use the lean instead. |
-| Snatch Back | 1 | Use his lean: +7 Space. |
-| Spin Move | 2 | Use his lean: clear all his Pressure. Not leaning: -2 Pressure. |
+| Drive x2 | 0 | Spend 3 Space to move in a zone. If he is leaning, remove the lean instead. |
+| Snatch Back | 1 | Remove lean: +7 Space. |
+| Spin Move | 2 | Remove lean and clear all Pressure. Not leaning: -2 Pressure. |
 | Stepback x2 | 1 | +5 Space. Move out a zone. Inside the Arc only. |
 | Back It Out | 1 | -6 Pressure. Move out a zone. Inside the Arc only. |
 | Protect the Ball x2 | 1 | -5 Pressure. |
-| Pump Fake | 0 | Only when his Pressure is higher than your Space: he leans. |
+| Pump Fake | 0 | Only when his Pressure is higher than your Space: add lean. |
 | Size Up | 1 | Draw 2. Free as the first card this beat. |
 
 ## What the designer likes (keep these)

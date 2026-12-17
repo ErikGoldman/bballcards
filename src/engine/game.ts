@@ -224,8 +224,8 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     if (e.lost) bits.push(e.lost + ' lost to Sag Off');
     if (e.spend) bits.push('-' + e.spend + ' Space');
     if (e.relief) bits.push('-' + e.relief + ' Pressure');
-    if (e.lean > 0 && !wasLean) bits.push('he leans');
-    if (e.lean < 0) bits.push('lean used');
+    if (e.lean > 0 && !wasLean) bits.push('lean added');
+    if (e.lean < 0) bits.push('lean removed');
     if (c.draw) { const k = drawN(c.draw); bits.push('Draw ' + k) }
     emit({ t: 'card', id }, c.name + (bits.length ? ': ' + bits.join(', ') : '') + '.');
     if (e.lean > 0) { p.side = p.side === 'Right' ? 'Left' : 'Right'; emit({ t: 'flip', lean: p.side }) }

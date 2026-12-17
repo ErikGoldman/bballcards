@@ -5,10 +5,23 @@ import type { GameEvent, Phase, Snap } from '../engine/game.ts';
 export interface View {
   /* kept above the defender's head, for status badges; the caller fills it */
   readonly himStatus: HTMLElement;
+  /* the part of the viewport the defender and his status badge take up, with room for him to lean either way */
+  himBounds(): DOMRect;
+  /* move the figures to a pose over some time, outside of any game event */
+  glide(s: Snap, ms: number): void;
   /* snap figures to the current state when no animation is running */
   rest(phase: Phase, s: Snap | null): void;
   /* animate events in order, calling step as each one starts and done after the last */
   play(evs: GameEvent[], step: (e: GameEvent) => void, done: () => void): void;
+}
+
+/* how far to the side a lean carries him */
+const LEAN_SHIFT = .55;
+
+function around(a: DOMRect, b: DOMRect | undefined): DOMRect {
+  if (!b) return a;
+  const left = Math.min(a.left, b.left), top = Math.min(a.top, b.top);
+  return new DOMRect(left, top, Math.max(a.right, b.right) - left, Math.max(a.bottom, b.bottom) - top);
 }
 
 function statusElement(): HTMLElement {
@@ -25,6 +38,8 @@ function flatView(stage: HTMLElement): View {
   const place = (el: HTMLElement, x: number, y: number) => { el.style.left = x + '%'; el.style.top = y + '%' };
   return {
     himStatus,
+    himBounds: () => around(himDot.getBoundingClientRect(), himStatus.firstElementChild?.getBoundingClientRect()),
+    glide(s) { this.rest('play', s) },
     rest(_phase, s) {
       court.classList.toggle('on', !!s); if (!s) return;
       const py = s.zone === 'Arc' ? 78 : s.zone === 'Mid' ? 54 : 30;
@@ -84,7 +99,7 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   type Pose = Record<typeof KEYS[number], number>;
   function target(s: Snap): Pose {
     const pz = ZPOS[s.zone], side = s.lean === 'Left' ? -1 : s.lean === 'Right' ? 1 : 0;
-    return { px: 0, py: 0, pz, pt: 0, dx: side * .55, dy: 0, dz: pz - (s.gap === 'Tight' ? 1.05 : 2.15), dtz: side * .22, da: s.contest ? 1 : .18, df: 0 };
+    return { px: 0, py: 0, pz, pt: 0, dx: side * LEAN_SHIFT, dy: 0, dz: pz - (s.gap === 'Tight' ? 1.05 : 2.15), dtz: side * .22, da: s.contest ? 1 : .18, df: 0 };
   }
   const P: Pose = target({ zone: 'Arc', gap: 'Tight', lean: 'Square', contest: false });
   let O: Partial<Pose> = {};
@@ -106,7 +121,7 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   }
 
   /* animation queue */
-  interface Anim { e: GameEvent; to: Pose | null; dur: number; over?: (t: number) => Partial<Pose>; start?: () => void; end?: () => void }
+  interface Anim { e?: GameEvent; to: Pose | null; dur: number; over?: (t: number) => Partial<Pose>; start?: () => void; end?: () => void }
   interface Running extends Anim { t0: number; from: Pose }
   const Q: Anim[] = []; let cur: Running | null = null, onDone: (() => void) | null = null, onStep: ((e: GameEvent) => void) | null = null;
   const ease = (t: number) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -160,19 +175,36 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   }
   new ResizeObserver(size).observe(stage); size();
   const himStatus = statusElement(); stage.append(himStatus);
-  const overHead = new THREE.Vector3();
-  function placeHimStatus() {
-    overHead.set(him.g.position.x, him.g.position.y + 2.15, him.g.position.z).project(cam);
+  /* LEAN_REACH: how far either side of square his raised arms get when he leans */
+  const HIM_HEIGHT = 2.15, LEAN_REACH = 1.7, FOOT_ROOM = .35;
+  const projected = new THREE.Vector3();
+  function onStage(x: number, y: number, z: number) {
+    projected.set(x, y, z).project(cam);
+    return { x: (projected.x + 1) / 2 * stage.clientWidth, y: (1 - projected.y) / 2 * stage.clientHeight };
+  }
+  const badge = () => himStatus.firstElementChild as HTMLElement | null;
+  function overHisHead() {
+    const at = him.g.position, head = onStage(at.x, at.y + HIM_HEIGHT, at.z);
     /* On a short phone stage his head sits near the top edge, so keep the badge from being clipped there. */
-    const badgeHeight = (himStatus.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
-    const x = (overHead.x + 1) / 2 * stage.clientWidth, y = Math.max(badgeHeight + 4, (1 - overHead.y) / 2 * stage.clientHeight);
-    himStatus.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    return { x: head.x, y: Math.max((badge()?.offsetHeight ?? 0) + 4, head.y) };
+  }
+  function placeHimStatus() {
+    const head = overHisHead();
+    himStatus.style.transform = 'translate(' + head.x.toFixed(1) + 'px,' + head.y.toFixed(1) + 'px)';
+  }
+  /* Worked out from where he stands when square, so the area holds still while he leans and comes back. */
+  function himBounds() {
+    const z = him.g.position.z, origin = stage.getBoundingClientRect();
+    const head = onStage(0, HIM_HEIGHT, z), feet = onStage(0, 0, z + FOOT_ROOM);
+    const reach = onStage(LEAN_REACH, 0, z).x - feet.x, badgeReach = onStage(LEAN_SHIFT, HIM_HEIGHT, z).x - head.x + (badge()?.offsetWidth ?? 150) / 2 + 6;
+    const half = Math.max(reach, badgeReach), top = Math.max(0, head.y - (badge()?.offsetHeight ?? 44) - 4);
+    return new DOMRect(origin.left + head.x - half, origin.top + top, 2 * half, feet.y - top);
   }
   function frame(now: number) {
     requestAnimationFrame(frame);
     if (!cur && Q.length) {
       cur = { ...Q.shift()!, t0: now, from: { ...P } };
-      if (cur.e.text && onStep) onStep(cur.e);
+      if (cur.e?.text && onStep) onStep(cur.e);
       cur.start?.();
     }
     if (cur) {
@@ -192,6 +224,8 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
 
   return {
     himStatus,
+    himBounds,
+    glide(s, ms) { Q.push({ to: target(s), dur: ms }) },
     play(evs, step, done) {
       onDone = done; onStep = step;
       for (const e of evs) Q.push(mk(e));
@@ -199,7 +233,7 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
     },
     rest(phase, s) {
       if (cur || Q.length || !s) return;
-      if (phase === 'play') { ballMode = 'dribble'; Object.assign(P, target(s)) }
+      if (phase === 'play') { ballMode = 'dribble'; Object.assign(P, target(s)); apply(performance.now()) }
     },
   };
 }

@@ -9,21 +9,25 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && tsc -p tsconfig.worker.json",
     "sim": "node sim/sim.ts",
     "sim:ahead": "BOTS=ahead node sim/sim.ts",
     "test": "node --test test/*.test.ts",
-    "serve": "node server/server.ts",
-    "report": "node server/report.ts"
+    "serve": "npm run build && wrangler d1 migrations apply iso-night --local && wrangler dev",
+    "report": "node server/report.ts",
+    "deploy": "node server/requireCleanTree.ts && npm run build && wrangler d1 migrations apply iso-night --remote && wrangler deploy",
+    "pull": "node server/pull.ts"
   },
   "dependencies": {
     "@fontsource/bangers": "^5.3.1",
     "three": "^0.128.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261216.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.128.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "wrangler": "^4.175.0"
   }
 }

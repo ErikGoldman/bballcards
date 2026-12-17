@@ -1,8 +1,29 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
-    "types": ["node"]
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/types.ts", "src/engine", "src/analytics/log.ts", "src/analytics/diff.ts", "src/analytics/recorder.ts", "src/analytics/replay.ts", "src/analytics/ids.ts", "src/ui/preview.ts", "sim", "server", "test", "vite.config.ts"]
+  "include": [
+    "src/types.ts",
+    "src/engine",
+    "src/analytics/log.ts",
+    "src/analytics/diff.ts",
+    "src/analytics/recorder.ts",
+    "src/analytics/replay.ts",
+    "src/analytics/ids.ts",
+    "src/ui/preview.ts",
+    "sim",
+    "server",
+    "test",
+    "vite.config.ts"
+  ],
+  "exclude": [
+    "server/worker.ts",
+    "server/d1.ts"
+  ]
 }

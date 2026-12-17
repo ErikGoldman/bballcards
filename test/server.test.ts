@@ -1,18 +1,18 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AddressInfo } from 'node:net';
-import { startServer } from '../server/app.ts';
+import { handleApi } from '../server/api.ts';
+import { openEmptyDatabase } from '../server/sqliteFile.ts';
 import { replay } from '../src/analytics/replay.ts';
 import type { GameHeader, LogEntry, UploadBody } from '../src/analytics/log.ts';
 import { playRecorded } from './helpers.ts';
 
 const TOKEN = 'secret';
-const { server, db } = startServer({ port: 0, dbPath: ':memory:', adminToken: TOKEN });
-const base = 'http://localhost:' + (server.address() as AddressInfo).port;
-after(() => { server.close(); db.db.close() });
+const sql = openEmptyDatabase();
+after(() => sql.close());
 
-const post = (body: unknown) => fetch(base + '/api/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-const get = (path: string, token = TOKEN) => fetch(base + path, { headers: { authorization: 'Bearer ' + token } });
+const request = (path: string, init?: RequestInit, token: string | undefined = TOKEN) => handleApi(new Request('http://test' + path, init), sql, token);
+const post = (body: unknown) => request('/api/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const get = (path: string, sent = TOKEN, required: string | undefined = TOKEN) => request(path, { headers: { authorization: 'Bearer ' + sent } }, required);
 /* response shapes are asserted field by field below */
 const getJson = async (path: string): Promise<any> => (await get(path)).json();
 
@@ -27,6 +27,7 @@ test('a game uploaded in batches comes back whole and replays', async () => {
   const { header, entries, game } = playRecorded(42);
   await upload(header, entries);
   await upload(header, entries.slice(0, 5));
+  /* a late, older batch must not move the game's progress back */
 
   const log = await getJson('/api/games/' + header.gameId);
   assert.equal(log.entries.length, entries.length);
@@ -54,10 +55,11 @@ test('malformed uploads are rejected', async () => {
   assert.equal((await post({ entries: entries.slice(0, 2) })).status, 400, 'no header');
   assert.equal((await post({ game: { ...header, gameId: '../etc' }, entries: [] })).status, 400);
   assert.equal((await post({ game: header, entries: [{ seq: -1 }] })).status, 400);
-  const res = await fetch(base + '/api/log', { method: 'POST', body: '{nope' });
-  assert.equal(res.status, 400);
+  assert.equal((await request('/api/log', { method: 'POST', body: '{nope' })).status, 400);
 });
 
 test('reading data needs the admin token', async () => {
   assert.equal((await get('/api/stats', 'wrong')).status, 401);
+  assert.equal((await get('/nope', 'wrong')).status, 404, 'a missing page is not an auth failure');
+  assert.equal((await get('/api/stats', 'undefined', undefined)).status, 401, 'closed when no token is configured');
 });

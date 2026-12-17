@@ -1,0 +1,19 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "iso-night",
+	"main": "server/worker.ts",
+	"compatibility_date": "2026-12-01",
+	// The built game. A request that matches a file here is answered without running the Worker.
+	"assets": {
+		"directory": "./dist"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "iso-night",
+			"database_id": "c960211a-2651-49f7-a78d-f0cf594c6110",
+			"migrations_dir": "migrations"
+		}
+	],
+	"send_metrics": false
+}
