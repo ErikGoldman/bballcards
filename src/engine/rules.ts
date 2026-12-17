@@ -15,9 +15,10 @@ export interface Tuning {
   close: number;
   set: number;
   cap: ZoneTable;
+  /* share of a missed shot's percentage that is banked as Due */
+  dueShare: number;
   target: number;
   poss: number;
-  lockEvery: number;
 }
 
 /* Mutable on purpose: sim.ts overrides target and poss from the command line. */
@@ -29,7 +30,8 @@ export const T: Tuning = {
   lean: { Arc: 15, Mid: 30, Paint: 15 },
   close: 15, set: 10,
   cap: { Arc: 50, Mid: 80, Paint: 90 },
-  target: 12, poss: 7, lockEvery: 3,
+  dueShare: 0.2,
+  target: 6, poss: 4,
 };
 
 /* Inner to outer: moving "in" goes toward index 0. */

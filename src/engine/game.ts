@@ -30,7 +30,8 @@ export interface Possession {
   look: Look;
 }
 
-interface SummaryBase { score: number; target: number; possLeft: number; lockUp: number }
+/* due: the bonus banked for the next shot once this possession is over */
+interface SummaryBase { score: number; target: number; possLeft: number; due: number }
 export type PossessionResult =
   | { kind: 'steal'; points: 0; made: false }
   | { kind: 'shot'; points: number; made: boolean; pct: number; space: number; pts: number; zone: Zone; lean: boolean };
@@ -44,6 +45,8 @@ export interface GameState {
   target: number;
   possLeft: number;
   possNo: number;
+  /* Percentage points added to the next shot and its ceiling. Grows with each miss, cleared by a make. */
+  due: number;
   draw: CardId[];
   discard: CardId[];
   p: Possession | null;
@@ -95,6 +98,7 @@ export interface Forecast {
   lose: number;
   parts: [string, number][];
   set: number;
+  due: number;
   cap: number;
   pct: number;
   /* Space he could take away without lowering the shot, because it sits above the ceiling */
@@ -107,7 +111,6 @@ export type PlayCheck = { ok: true } | { ok: false; reason: string };
 export interface Game {
   readonly state: GameState;
   snap(): Snap | null;
-  lock(): number;
   canPlay(i: number): PlayCheck;
   costOf(id: CardId): number;
   effectOf(id: CardId): Effect;
@@ -144,14 +147,12 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     if (text) S.log = text;
   }
   function newGame() {
-    S = { phase: 'intro', score: 0, target: T.target, possLeft: T.poss, possNo: -1, draw: shuffle(DECK.slice()), discard: [], p: null, summary: null, log: '' };
+    S = { phase: 'intro', score: 0, target: T.target, possLeft: T.poss, possNo: -1, due: 0, draw: shuffle(DECK.slice()), discard: [], p: null, summary: null, log: '' };
   }
-  const lockAt = (n: number) => Math.floor(Math.max(0, n) / T.lockEvery);
-  const lock = () => lockAt(S.possNo);
   function rollLook(): Look {
-    const L = lock(); let tot = 0; LOOKS.forEach(x => tot += x.w); let r = rng() * tot, it = LOOKS[0];
+    let tot = 0; LOOKS.forEach(x => tot += x.w); let r = rng() * tot, it = LOOKS[0];
     for (const x of LOOKS) { r -= x.w; if (r < 0) { it = x; break } }
-    return { id: it.id, name: it.name, rule: it.rule, press: it.press ? Math.max(1, it.press + ri(-1, 1) + L) : 0 };
+    return { id: it.id, name: it.name, rule: it.rule, press: it.press ? Math.max(1, it.press + ri(-1, 1)) : 0 };
   }
   function drawN(n: number) {
     const p = cur(); let k = 0;
@@ -164,7 +165,7 @@ export function createGame(rng: Rng, saved?: GameState): Game {
   /* The first look is rolled here, before the 'poss' event, so rng order matches startBeat's.
      Until startBeat bumps beat to 1 the look is not in play, which snap() respects. */
   function startPoss() {
-    S.possNo++; S.phase = 'play'; S.summary = null;
+    S.possNo++; S.phase = 'play'; S.summary = null; S.log = '';
     const look = rollLook();
     S.p = { beat: 0, energy: 0, space: 0, made: 0, absorb: 0, guard: 0, played: 0, zone: 'Arc', leaning: false, side: 'Left', hand: [], look };
     emit({ t: 'poss' }); startBeat(look);
@@ -172,7 +173,7 @@ export function createGame(rng: Rng, saved?: GameState): Game {
   function startBeat(look = rollLook()) {
     const p = cur(); p.beat++; p.energy = T.energy; p.guard = 0; p.played = 0; p.made = 0; p.look = look; p.absorb = look.id === 'sag' ? 3 : 0;
     drawN(T.draw - (look.id === 'trap' ? 1 : 0));
-    emit({ t: 'beat' }, 'Beat ' + p.beat + '. ' + look.name + ': ' + (look.press ? look.press + ' Pressure. ' : 'no Pressure. ') + look.rule);
+    emit({ t: 'beat' });
   }
   const pressLeft = () => Math.max(0, cur().look.press - cur().guard);
   function costOf(id: CardId) {
@@ -238,9 +239,9 @@ export function createGame(rng: Rng, saved?: GameState): Game {
   const closeOn = () => cur().look.id === 'close' && cur().zone !== 'Paint';
   /* set shot: unspent energy steadies a three and lifts its ceiling */
   const setOf = (zone: Zone) => zone === 'Arc' ? T.set * cur().energy : 0;
-  const capOf = (zone: Zone) => T.cap[zone] + setOf(zone);
+  const capOf = (zone: Zone) => Math.min(100, T.cap[zone] + setOf(zone) + S.due);
   const uncappedPctOf = (zone: Zone, space: number, close: boolean) =>
-    T.base[zone] + T.per * space + (cur().leaning ? T.lean[zone] : 0) - (close ? T.close : 0) + setOf(zone);
+    T.base[zone] + T.per * space + (cur().leaning ? T.lean[zone] : 0) - (close ? T.close : 0) + setOf(zone) + S.due;
   const pctOf = (zone: Zone, space: number, close: boolean) => clamp(uncappedPctOf(zone, space, close), 5, capOf(zone));
   const spareSpace = (zone: Zone, space: number, close: boolean) =>
     clamp(Math.floor((uncappedPctOf(zone, space, close) - capOf(zone)) / T.per), 0, space);
@@ -252,7 +253,8 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     if (p.leaning) parts.push(['Lean', T.lean[p.zone]]);
     if (closeOn()) parts.push(['Close Out', -T.close]);
     if (setOf(p.zone)) parts.push(['Set', setOf(p.zone)]);
-    return { held, steal, space, lose: p.space - space, parts, set: setOf(p.zone), cap: capOf(p.zone), pct: steal ? 0 : pctOf(p.zone, space, closeOn()), spare: spareSpace(p.zone, space, closeOn()), pts: T.pts[p.zone] };
+    if (S.due) parts.push(['Due', S.due]);
+    return { held, steal, space, lose: p.space - space, parts, set: setOf(p.zone), due: S.due, cap: capOf(p.zone), pct: steal ? 0 : pctOf(p.zone, space, closeOn()), spare: spareSpace(p.zone, space, closeOn()), pts: T.pts[p.zone] };
   }
   /* settles his Pressure; true means he stole the ball */
   function resolveBeat() {
@@ -263,14 +265,14 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     else emit({ t: 'intent', kind: 'reach', res: 'ok' }, 'You cleared his Pressure.');
     return false;
   }
+  const dueFromMiss = (pct: number) => Math.round(pct * T.dueShare);
   const bestShotPoints = () => Math.max(...ZORDER.map(zone => T.pts[zone]));
   /* Also true once possessions run out short of the target, so this is the only way to lose. */
   const targetOutOfReach = () => S.score + S.possLeft * bestShotPoints() < S.target;
   function endPoss(m: PossessionResult) {
     const p = cur(); S.discard.push(...p.hand); p.hand = [];
     S.score += m.points; S.possLeft--;
-    const before = lock(), after = lockAt(S.possNo + 1);
-    S.summary = { score: S.score, target: S.target, possLeft: S.possLeft, lockUp: after > before ? after : 0, ...m };
+    S.summary = { score: S.score, target: S.target, possLeft: S.possLeft, due: S.due, ...m };
     S.phase = S.score >= S.target ? 'won' : targetOutOfReach() ? 'lost' : 'summary'; emit({ t: 'end' });
   }
   const STEAL: PossessionResult = { kind: 'steal', points: 0, made: false };
@@ -283,14 +285,15 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     if (S.phase !== 'play') return; const p = cur();
     if (resolveBeat()) { endPoss(STEAL); return }
     const pts = T.pts[p.zone], pct = pctOf(p.zone, p.space, closeOn()), made = rng() * 100 < pct;
-    emit({ t: 'shot', made, pct, pts }, made ? 'Bucket! +' + pts + '.' : 'Off the rim.');
+    S.due = made ? 0 : S.due + dueFromMiss(pct);
+    emit({ t: 'shot', made, pct, pts }, made ? 'Bucket! +' + pts + '.' : 'Off the rim. You are due: +' + S.due + '% on your next shot.');
     endPoss({ kind: 'shot', points: made ? pts : 0, made, pct, space: p.space, pts, zone: p.zone, lean: p.leaning });
   }
   const run = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A): GameEvent[] => { ev = []; fn(...a); return ev.slice() };
   if (saved) S = structuredClone(saved); else newGame();
   return {
     get state() { return S },
-    snap, lock, canPlay, costOf, effectOf, pressLeft, forecast, closeOn,
+    snap, canPlay, costOf, effectOf, pressLeft, forecast, closeOn,
     fork: () => createGame(() => 0.5, S),
     start: run(() => { if (S.phase === 'intro') startPoss() }),
     playCard: run(playCard), endBeat: run(endBeat), shoot: run(shoot),

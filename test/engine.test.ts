@@ -51,3 +51,43 @@ test('spare Space is exactly what can be given up without lowering the shot', ()
   assert.equal(justEnough.spare, 0);
   assert.ok(withSpace(30 - plenty.spare - 1).pct < plenty.pct);
 });
+
+/* A possession about to shoot from Mid with no Pressure, carrying `due` from earlier misses. */
+function shooterWithDue(due: number, space: number, rng: () => number): Game {
+  const fresh = createGame(rng);
+  fresh.start();
+  const p = fresh.state.p!;
+  return createGame(rng, { ...fresh.state, due, p: { ...p, zone: 'Mid', space, look: { ...p.look, id: 'wall', press: 0 } } });
+}
+const alwaysMake = () => 0;
+
+test('a miss banks a share of the missed shot as Due, and misses stack', () => {
+  const game = shooterWithDue(0, 2, alwaysMiss);
+  const pct = game.forecast().pct;
+  game.shoot();
+  const banked = Math.round(pct * T.dueShare);
+  assert.ok(banked > 0);
+  assert.equal(game.state.due, banked);
+  assert.equal(game.state.summary!.due, banked);
+
+  const again = shooterWithDue(banked, 2, alwaysMiss);
+  const boosted = again.forecast().pct;
+  assert.equal(boosted, pct + banked, 'Due is added to the next shot');
+  again.shoot();
+  assert.equal(again.state.due, banked + Math.round(boosted * T.dueShare));
+});
+
+test('a make clears Due', () => {
+  const game = shooterWithDue(12, 2, alwaysMake);
+  game.shoot();
+  assert.equal(game.state.summary!.kind === 'shot' && game.state.summary!.made, true);
+  assert.equal(game.state.due, 0);
+});
+
+test('Due lifts the ceiling of a capped shot, but never past 100%', () => {
+  const capped = shooterWithDue(0, 30, alwaysMiss).forecast();
+  assert.equal(capped.pct, T.cap.Mid);
+  const lifted = shooterWithDue(10, 30, alwaysMiss).forecast();
+  assert.equal(lifted.pct, T.cap.Mid + 10);
+  assert.equal(shooterWithDue(60, 30, alwaysMiss).forecast().pct, 100);
+});

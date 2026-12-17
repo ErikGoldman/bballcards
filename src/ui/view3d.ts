@@ -3,28 +3,50 @@ import * as THREE from 'three';
 import type { GameEvent, Phase, Snap } from '../engine/game.ts';
 
 export interface View {
-  /* false when WebGL is unavailable and the flat 2D court should be shown instead */
-  ok: boolean;
+  /* kept above the defender's head, for status badges; the caller fills it */
+  readonly himStatus: HTMLElement;
   /* snap figures to the current state when no animation is running */
   rest(phase: Phase, s: Snap | null): void;
   /* animate events in order, calling step as each one starts and done after the last */
   play(evs: GameEvent[], step: (e: GameEvent) => void, done: () => void): void;
 }
 
-const flatView = (): View => ({ ok: false, rest() {}, play(evs, step, done) { evs.forEach(step); done() } });
+function statusElement(): HTMLElement {
+  const el = document.createElement('div'); el.className = 'him-status'; return el;
+}
+
+/* A plain 2D court for when WebGL is unavailable. No animation: events are stepped through at once. */
+function flatView(stage: HTMLElement): View {
+  const court = document.createElement('div'); court.id = 'flat';
+  court.innerHTML = '<div class="hoop"></div><div class="dot him">D</div><div class="dot me">You</div><div class="note">Flat view: 3D is unavailable here.</div>';
+  const himDot = court.querySelector<HTMLElement>('.him')!, meDot = court.querySelector<HTMLElement>('.me')!;
+  const himStatus = statusElement(); himDot.append(himStatus);
+  stage.append(court);
+  const place = (el: HTMLElement, x: number, y: number) => { el.style.left = x + '%'; el.style.top = y + '%' };
+  return {
+    himStatus,
+    rest(_phase, s) {
+      court.classList.toggle('on', !!s); if (!s) return;
+      const py = s.zone === 'Arc' ? 78 : s.zone === 'Mid' ? 54 : 30;
+      place(meDot, 50, py);
+      place(himDot, 50 + (s.lean === 'Left' ? -12 : s.lean === 'Right' ? 12 : 0), py - (s.gap === 'Tight' ? 10 : 20));
+    },
+    play(evs, step, done) { evs.forEach(step); done() },
+  };
+}
 
 export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   let R: THREE.WebGLRenderer;
-  try { R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }) } catch { return flatView() }
-  if (!R.getContext()) return flatView();
+  try { R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }) } catch { return flatView(stage) }
+  if (!R.getContext()) return flatView(stage);
 
   stage.insertBefore(R.domElement, stage.firstChild);
   R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a1823); scene.fog = new THREE.Fog(0x0a1823, 16, 34);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120c1a); scene.fog = new THREE.Fog(0x120c1a, 16, 34);
   const cam = new THREE.PerspectiveCamera(46, 1, 0.1, 80);
-  scene.add(new THREE.HemisphereLight(0x9bb8d4, 0x1b1410, 0.75));
-  const key = new THREE.DirectionalLight(0xfff1dc, 0.85); key.position.set(-5, 12, 8); scene.add(key);
-  const rimL = new THREE.PointLight(0xff8a4a, 0.9, 14); rimL.position.set(4, 5, -1); scene.add(rimL);
+  scene.add(new THREE.HemisphereLight(0xc4b0ff, 0x1a0f18, 0.8));
+  const key = new THREE.DirectionalLight(0xfff0fa, 0.8); key.position.set(-5, 12, 8); scene.add(key);
+  const rimL = new THREE.PointLight(0xff3fc0, 1.1, 14); rimL.position.set(4, 5, -1); scene.add(rimL);
   const M = (c: number, o?: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const B = (c: number) => new THREE.MeshBasicMaterial({ color: c });
   const ZPOS = { Arc: 8.0, Mid: 5.7, Paint: 2.4 };
@@ -34,7 +56,7 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   const net = RIM.net;
 
   /* figures */
-  function fig(jer: number, sh: number, skin: number, shoe: number) {
+  function fig(jer: number, sh: number, skin: number, shoe: number, ring: number) {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
     const mj = M(jer), ms = M(sh), mk = M(skin), mo = M(shoe);
     const legG = new THREE.CylinderGeometry(.08, .065, .86, 6); legG.translate(0, -.43, 0);
@@ -45,10 +67,12 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
     const armG = new THREE.CylinderGeometry(.055, .045, .66, 6); armG.translate(0, -.33, 0);
     const arms = [-.31, .31].map(x => { const pv = new THREE.Group(); pv.position.set(x, 1.56, 0); body.add(pv); pv.add(new THREE.Mesh(armG, mk)); return pv });
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(.42, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .012; g.add(shadow);
+    /* on the shadow, which already lies flat and stays on the floor when he jumps */
+    const halo = new THREE.Mesh(new THREE.RingGeometry(.5, .58, 32), new THREE.MeshBasicMaterial({ color: ring, transparent: true, opacity: .85, depthWrite: false })); halo.position.z = .002; shadow.add(halo);
     scene.add(g); return { g, body, arms, shadow };
   }
-  const me = fig(0xf3efe4, 0x1d2a33, 0x8d5a3b, 0xf26b2c);
-  const him = fig(0xff5277, 0xff5277, 0xd9a07a, 0x111111); him.g.rotation.y = Math.PI;
+  const me = fig(0xf3efe4, 0xc0213a, 0x8d5a3b, 0xff4766, 0xffd21f);
+  const him = fig(0x8b3dff, 0xe9e2f2, 0x6b4330, 0x111111, 0xc13cff); him.g.rotation.y = Math.PI;
   /* the player's dribble hand and off hand */
   me.arms[1].rotation.x = .5; me.arms[0].rotation.x = .15;
   const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bctx = bc.getContext('2d')!; bctx.fillStyle = '#e8662a'; bctx.fillRect(0, 0, 64, 64); bctx.strokeStyle = '#2a1208'; bctx.lineWidth = 3; bctx.beginPath(); bctx.moveTo(0, 32); bctx.lineTo(64, 32); bctx.moveTo(32, 0); bctx.lineTo(32, 64); bctx.stroke();
@@ -135,6 +159,15 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
     const portrait = w / h < 1; cam.fov = portrait ? 54 : 42; cam.position.set(1.3, portrait ? 6.2 : 5.4, portrait ? 15.6 : 14.2); cam.lookAt(0, 1.1, 4.4); cam.updateProjectionMatrix();
   }
   new ResizeObserver(size).observe(stage); size();
+  const himStatus = statusElement(); stage.append(himStatus);
+  const overHead = new THREE.Vector3();
+  function placeHimStatus() {
+    overHead.set(him.g.position.x, him.g.position.y + 2.15, him.g.position.z).project(cam);
+    /* On a short phone stage his head sits near the top edge, so keep the badge from being clipped there. */
+    const badgeHeight = (himStatus.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+    const x = (overHead.x + 1) / 2 * stage.clientWidth, y = Math.max(badgeHeight + 4, (1 - overHead.y) / 2 * stage.clientHeight);
+    himStatus.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+  }
   function frame(now: number) {
     requestAnimationFrame(frame);
     if (!cur && Q.length) {
@@ -152,12 +185,13 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
       }
     }
     apply(now);
+    placeHimStatus();
     R.render(scene, cam);
   }
   requestAnimationFrame(frame);
 
   return {
-    ok: true,
+    himStatus,
     play(evs, step, done) {
       onDone = done; onStep = step;
       for (const e of evs) Q.push(mk(e));
@@ -176,12 +210,12 @@ type MatFn = (c: number, o?: THREE.MeshLambertMaterialParameters) => THREE.MeshL
 function buildCourt(scene: THREE.Scene, R: THREE.WebGLRenderer, M: MatFn) {
   const TS = 1024, cv = document.createElement('canvas'); cv.width = cv.height = TS; const cx = cv.getContext('2d')!;
   const X = (x: number) => (x + 8) / 16 * TS, Z = (z: number) => (z + 2) / 16 * TS, U = (m: number) => m / 16 * TS;
-  cx.fillStyle = '#16354d'; cx.fillRect(0, 0, TS, TS);
+  cx.fillStyle = '#1d1726'; cx.fillRect(0, 0, TS, TS);
   for (let i = 0; i < 5000; i++) { cx.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.08)'; cx.fillRect(Math.random() * TS, Math.random() * TS, 2, 2) }
   const arcPath = () => { cx.beginPath(); const a = Math.asin(6.6 / 6.75); cx.moveTo(X(-6.6), Z(-1.2)); cx.lineTo(X(-6.6), Z(Math.cos(a) * 6.75)); cx.arc(X(0), Z(0), U(6.75), Math.PI / 2 + a, Math.PI / 2 - a, true); cx.lineTo(X(6.6), Z(-1.2)) };
-  cx.fillStyle = '#1d4865'; arcPath(); cx.closePath(); cx.fill();
-  cx.fillStyle = '#8a3a17'; cx.fillRect(X(-2.45), Z(-1.2), U(4.9), U(5.8));
-  cx.strokeStyle = '#efe9dc'; cx.lineWidth = 5; arcPath(); cx.stroke();
+  cx.fillStyle = '#251d31'; arcPath(); cx.closePath(); cx.fill();
+  cx.fillStyle = '#8c2a83'; cx.fillRect(X(-2.45), Z(-1.2), U(4.9), U(5.8));
+  cx.strokeStyle = '#f1e9ff'; cx.lineWidth = 5; arcPath(); cx.stroke();
   cx.strokeRect(X(-2.45), Z(-1.2), U(4.9), U(5.8));
   cx.beginPath(); cx.arc(X(0), Z(4.6), U(1.8), 0, Math.PI); cx.stroke();
   cx.setLineDash([14, 12]); cx.beginPath(); cx.arc(X(0), Z(4.6), U(1.8), Math.PI, 0); cx.stroke(); cx.setLineDash([]);
@@ -192,27 +226,27 @@ function buildCourt(scene: THREE.Scene, R: THREE.WebGLRenderer, M: MatFn) {
   const ctex = new THREE.CanvasTexture(cv); ctex.anisotropy = Math.min(4, R.capabilities.getMaxAnisotropy());
   const court = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshLambertMaterial({ map: ctex }));
   court.rotation.x = -Math.PI / 2; court.position.set(0, 0, 6); scene.add(court);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M(0x0c1a24)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M(0x0d0a12)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; scene.add(ground);
 
   /* skyline backdrop */
   const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 384; const sx = sc.getContext('2d')!;
-  const gr = sx.createLinearGradient(0, 0, 0, 384); gr.addColorStop(0, '#071019'); gr.addColorStop(1, '#1b3a52'); sx.fillStyle = gr; sx.fillRect(0, 0, 1024, 384);
+  const gr = sx.createLinearGradient(0, 0, 0, 384); gr.addColorStop(0, '#0a0710'); gr.addColorStop(1, '#2e1245'); sx.fillStyle = gr; sx.fillRect(0, 0, 1024, 384);
   let bx = 0;
   while (bx < 1024) {
-    const w = 40 + Math.random() * 90, h = 90 + Math.random() * 220; sx.fillStyle = '#0b1822'; sx.fillRect(bx, 384 - h, w, h);
-    for (let wy = 384 - h + 10; wy < 380; wy += 16) for (let wx = bx + 6; wx < bx + w - 8; wx += 13) if (Math.random() < .22) { sx.fillStyle = Math.random() < .7 ? '#f7c77a' : '#9fd7ff'; sx.fillRect(wx, wy, 5, 7) }
+    const w = 40 + Math.random() * 90, h = 90 + Math.random() * 220; sx.fillStyle = '#110b18'; sx.fillRect(bx, 384 - h, w, h);
+    for (let wy = 384 - h + 10; wy < 380; wy += 16) for (let wx = bx + 6; wx < bx + w - 8; wx += 13) if (Math.random() < .22) { sx.fillStyle = Math.random() < .7 ? '#ffd21f' : '#ff7ae0'; sx.fillRect(wx, wy, 5, 7) }
     bx += w + 4;
   }
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(64, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), fog: false }));
   sky.position.set(0, 9, -16); scene.add(sky);
   /* fence */
-  const fm = M(0x3a4b57);
+  const fm = M(0x3d3150);
   for (let i = -4; i <= 4; i++) { const post = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 3.4, 5), fm); post.position.set(i * 2, 1.7, -3.4); scene.add(post) }
   const rail = new THREE.Mesh(new THREE.BoxGeometry(16, .06, .06), fm); rail.position.set(0, 3.4, -3.4); scene.add(rail);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.4), new THREE.MeshBasicMaterial({ color: 0x5b7487, wireframe: true, transparent: true, opacity: .18 })); mesh.position.set(0, 1.7, -3.41); scene.add(mesh);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.4), new THREE.MeshBasicMaterial({ color: 0x8a6fb0, wireframe: true, transparent: true, opacity: .18 })); mesh.position.set(0, 1.7, -3.41); scene.add(mesh);
   /* light poles */
   ([[-7.6, -2.6], [7.6, -2.6], [-8.4, 10], [8.4, 10]] as const).forEach(([x, z]) => {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 7, 6), M(0x26333d)); pole.position.set(x, 3.5, z); scene.add(pole);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 7, 6), M(0x2a2236)); pole.position.set(x, 3.5, z); scene.add(pole);
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(.9, .25, .5), new THREE.MeshBasicMaterial({ color: 0xfff3d6 })); lamp.position.set(x * 0.92, 7, z); scene.add(lamp);
   });
 }
@@ -220,10 +254,10 @@ function buildCourt(scene: THREE.Scene, R: THREE.WebGLRenderer, M: MatFn) {
 /* Returns the rim's position, with the net mesh that bounces on a make. */
 function buildHoop(scene: THREE.Scene, M: MatFn, B: (c: number) => THREE.MeshBasicMaterial) {
   const hoop = new THREE.Group(); scene.add(hoop);
-  const hp = new THREE.Mesh(new THREE.CylinderGeometry(.1, .12, 3.9, 8), M(0x2c3e4c)); hp.position.set(0, 1.95, -2.2); hoop.add(hp);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, 1.6), M(0x2c3e4c)); arm.position.set(0, 3.75, -1.45); hoop.add(arm);
+  const hp = new THREE.Mesh(new THREE.CylinderGeometry(.1, .12, 3.9, 8), M(0x2c2438)); hp.position.set(0, 1.95, -2.2); hoop.add(hp);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, 1.6), M(0x2c2438)); arm.position.set(0, 3.75, -1.45); hoop.add(arm);
   const bb = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.05, .06), new THREE.MeshLambertMaterial({ color: 0xeaf2f7, transparent: true, opacity: .85 })); bb.position.set(0, 3.5, -0.66); hoop.add(bb);
-  const sq = new THREE.Mesh(new THREE.PlaneGeometry(.59, .45), B(0xf26b2c)); sq.position.set(0, 3.3, -0.62); hoop.add(sq);
+  const sq = new THREE.Mesh(new THREE.PlaneGeometry(.59, .45), B(0xff3fc0)); sq.position.set(0, 3.3, -0.62); hoop.add(sq);
   const sq2 = new THREE.Mesh(new THREE.PlaneGeometry(.49, .35), new THREE.MeshLambertMaterial({ color: 0xeaf2f7 })); sq2.position.set(0, 3.3, -0.615); hoop.add(sq2);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(.23, .022, 6, 20), B(0xff6a2a)); rim.rotation.x = Math.PI / 2; rim.position.set(0, 3.05, -0.2); hoop.add(rim);
   const net = new THREE.Mesh(new THREE.CylinderGeometry(.23, .14, .45, 10, 3, true), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: .7 })); net.position.set(0, 2.82, -0.2); hoop.add(net);

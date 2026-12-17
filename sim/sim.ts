@@ -1,14 +1,18 @@
-/* Balance and robustness check. node sim/sim.ts [runs] [target] [poss]; SHOOT_AT env sets the shot threshold. */
+/* Balance and robustness check. node sim/sim.ts [runs] [target] [poss]; SHOOT_AT env sets the simple bots' shot threshold.
+   BOTS env picks which bots run (plan, first, ahead), comma separated; the look-ahead bot is slow, so it is off by default. */
 import { createGame, type Forecast, type Game, type GameState } from '../src/engine/game.ts';
 import { CARDS, T, ZORDER, type CardId, type Zone } from '../src/engine/rules.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
+import { chooseAction, estimatedWinRate, type Action } from './solver.ts';
 
 const runs = +process.argv[2] || 600;
 const shootAt = +(process.env.SHOOT_AT ?? '') || 170;
 if (process.argv[3]) T.target = +process.argv[3];
 if (process.argv[4]) T.poss = +process.argv[4];
 
-type Mode = 'plan' | 'first';
+type Mode = 'plan' | 'first' | 'ahead';
+const MODE_NAMES: Record<Mode, string> = { plan: 'order-planning bot', first: 'left-to-right bot ', ahead: 'look-ahead bot    ' };
+const modes = (process.env.BOTS ?? 'plan,first').split(',').filter((m): m is Mode => m in MODE_NAMES);
 interface ZoneShots { shots: number; atCap: number }
 interface Stats {
   poss: number;
@@ -37,7 +41,7 @@ function recordPossession(stats: Stats, stolen: boolean, f: Forecast, zone: Zone
 function value(G: Game): number {
   const f = G.forecast(), p = G.state.p!; if (f.steal) return -300;
   const last = p.beat >= T.beats;
-  const pct = last ? f.pct : Math.min(T.cap[p.zone], f.pct - f.set + (G.closeOn() ? T.close : 0));
+  const pct = last ? f.pct : Math.min(f.cap - f.set, f.pct - f.set + (G.closeOn() ? T.close : 0));
   return pct * f.pts + (last ? 0 : f.space * 2) + p.energy * 0.2;
 }
 /* 'plan' searches every order of plays this beat; 'first' plays whatever is playable left to right */
@@ -53,17 +57,27 @@ function search(G: Game, depth: number): { v: number; i: number } {
   }
   return best;
 }
+/* The simple bots play cards until they have none they want, then shoot by a fixed rule. */
+function shootByThreshold(G: Game): Action {
+  const p = G.state.p!, f = G.forecast();
+  return p.beat >= T.beats || f.pct >= f.cap || f.pct * f.pts >= shootAt ? { type: 'shoot' } : { type: 'endBeat' };
+}
+const playOrShoot = (G: Game, index: number): Action => index >= 0 ? { type: 'play', index } : shootByThreshold(G);
+const POLICIES: Record<Mode, (G: Game) => Action> = {
+  plan: G => playOrShoot(G, search(G, 0).i),
+  first: G => playOrShoot(G, G.state.p!.hand.findIndex((_, j) => G.canPlay(j).ok)),
+  ahead: chooseAction,
+};
 function play(G: Game, mode: Mode, stats: Stats): GameState {
   for (let step = 0; step < 5000; step++) {
     const S = G.state; if (S.phase === 'won' || S.phase === 'lost') return S;
     if (S.phase === 'summary') { G.next(); continue }
     const p = S.p!;
     if (![p.space, p.guard, p.made, p.energy].every(Number.isFinite) || p.energy < 0 || p.space < 0 || p.absorb < 0) throw new Error('bad state ' + JSON.stringify(p));
-    let i = -1;
-    if (mode === 'plan') i = search(G, 0).i; else { for (let j = 0; j < p.hand.length; j++) if (G.canPlay(j).ok) { i = j; break } }
-    if (i >= 0) { const id = p.hand[i]; stats.plays[id] = (stats.plays[id] || 0) + 1; G.playCard(i); continue }
+    const action = POLICIES[mode](G);
+    if (action.type === 'play') { const id = p.hand[action.index]; stats.plays[id] = (stats.plays[id] || 0) + 1; G.playCard(action.index); continue }
     const f = G.forecast(), zone = p.zone, beat = p.beat;
-    if (beat >= T.beats || f.pct >= f.cap || f.pct * f.pts >= shootAt) G.shoot(); else G.endBeat();
+    if (action.type === 'shoot') G.shoot(); else G.endBeat();
     if (G.state.phase !== 'play') recordPossession(stats, G.state.summary!.kind === 'steal', f, zone, beat);
   }
   throw new Error('stuck');
@@ -79,8 +93,9 @@ function report(name: string, wins: number, points: number, stats: Stats) {
   console.log('   shots at the cap: ' + share(stats.atCap, stats.shots) + ' overall  ' + zones.map(([z, n]) => z + ' ' + share(n.atCap, n.shots)).join('  '));
   console.log('   wasted Space (held at the shot beyond what reached the cap, ' + T.per + '% each): avg ' + mean(stats.spareSum, stats.shots) + ' per shot, ' + mean(stats.spareSum, stats.atCap) + ' per capped shot');
 }
-for (const mode of ['plan', 'first'] as const) {
+for (const mode of modes) {
   let w = 0, pts = 0; const stats = newStats();
   for (let r = 0; r < runs; r++) { const G = createGame(mulberry32(1234 + r)); G.start(); const S = play(G, mode, stats); if (S.phase === 'won') w++; pts += S.score }
-  report(mode === 'plan' ? 'order-planning bot' : 'left-to-right bot ', w, pts, stats);
+  report(MODE_NAMES[mode], w, pts, stats);
+  if (mode === 'ahead') console.log('   its own estimate of its win rate: ' + (estimatedWinRate() * 100).toFixed(1) + '%');
 }

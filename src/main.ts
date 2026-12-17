@@ -1,3 +1,4 @@
+import '@fontsource/bangers/latin-400.css';
 import './style.css';
 import { createGame, type Game } from './engine/game.ts';
 import { mulberry32, randomSeed } from './engine/rng.ts';

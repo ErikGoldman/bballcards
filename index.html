@@ -9,22 +9,25 @@
 </head>
 <body>
 <div id="app">
-  <header id="hud">
-    <div class="score" id="score">Iso Night</div>
-    <div class="def" id="def"></div>
+  <header id="top">
+    <div class="brand" aria-label="Iso Night">Iso<small>Night</small></div>
+    <div id="score"></div>
+    <div id="def"></div>
     <button id="help" aria-label="How to play">?</button>
   </header>
-  <div id="stage"><div id="flat"></div></div>
-  <div id="clock"><div id="secs"></div><div id="beat"></div></div>
-  <div id="chips"></div>
-  <div id="log"></div>
-  <div id="hand"></div>
-  <div id="act">
-    <div id="info"></div>
-    <button class="big" id="play" disabled>Play<small>Tap a card</small></button>
-    <button class="big" id="end" disabled>End beat<small>&nbsp;</small></button>
-    <button class="big shootb" id="shoot" disabled>Shoot<small>&nbsp;</small></button>
+  <nav id="beats" aria-label="Beats"></nav>
+  <div id="stage"></div>
+  <div id="tiles" hidden></div>
+  <div id="log" aria-live="polite"></div>
+  <div id="side">
+    <div id="shot"></div>
+    <div id="act">
+      <button class="big" id="end" disabled>End beat<small>&nbsp;</small></button>
+      <button class="big" id="shoot" disabled>Shoot<small>&nbsp;</small></button>
+    </div>
   </div>
+  <div id="info"></div>
+  <div id="hand"></div>
 </div>
 <div id="sheet" role="dialog" aria-modal="true"><div class="sh" id="shc"></div></div>
 <script type="module" src="/src/main.ts"></script>

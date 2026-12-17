@@ -14,7 +14,6 @@ function decisionOf(game: Game): Decision | null {
     }),
     forecast: game.forecast(),
     pressLeft: game.pressLeft(),
-    lockdown: game.lock(),
   };
 }
 
@@ -36,7 +35,7 @@ export function recordGame(game: Game, header: GameHeader, sink: EntrySink, cloc
   }
   return {
     get state() { return game.state },
-    snap: game.snap, lock: game.lock, canPlay: game.canPlay, costOf: game.costOf, effectOf: game.effectOf,
+    snap: game.snap, canPlay: game.canPlay, costOf: game.costOf, effectOf: game.effectOf,
     pressLeft: game.pressLeft, forecast: game.forecast, closeOn: game.closeOn, fork: game.fork,
     start: () => record({ type: 'start' }, game.start),
     playCard: (i: number) => {

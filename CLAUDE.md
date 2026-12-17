@@ -10,16 +10,21 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 - `npm run build`: type-checks (`tsconfig.json` for the browser, `tsconfig.node.json` for node code) and builds into `dist/`.
 - `npm run serve`: serves `dist/` and collects analytics into SQLite (`node:sqlite`, no dependencies). Env: `PORT` (8787), `DB_PATH` (`data/iso-night.db`), `ADMIN_TOKEN` (if set, required as `Authorization: Bearer` on every `GET /api` route).
 - `npm run sim -- [runs] [target] [possessions]`: balance and robustness check (`SHOOT_AT` env sets the bots' shot threshold). It imports the engine directly.
+- `npm run sim:ahead -- [runs] [target] [possessions]`: the same check with the slow look-ahead bot only (`BOTS` env picks bots: `plan`, `first`, `ahead`).
 - `npm test`: replay and server tests.
 - `npm run report [build]`: prints play stats from the database.
 
 ## How the code is laid out
 
 - **Engine** (`src/engine/`): pure rules, no DOM or THREE, typed. `game.ts` has `createGame(rng, saved)`, which returns `state`, `playCard(i)`, `endBeat()`, `shoot()`, `next()`, `canPlay(i)`, `costOf(id)`, `effectOf(id)`, `forecast()`, `fork()` and a few helpers. Actions return a list of events that the view animates. `rng.ts` is the seeded RNG every game uses.
-- **Tuning** lives in `T`, the defender's looks in `LOOKS`, cards in `CARDS`, the starter deck in `DECK`, all in `src/engine/rules.ts`. Adding a card means adding its id to the `CardId` union, its entry in `CARDS`, and any special case in `effectOf`.
-- **UI** (`src/ui/app.ts`): `renderHUD`, `renderBeat`, `renderChips` (includes `shotMeter`), `renderHand`, `renderInfo`, `renderAct`, `renderSheet`. "Play again" builds a new game, with a new seed, through the factory passed to `startApp`.
-- **3D view** (`src/ui/view3d.ts`): cosmetic. It reads `snap()` from the engine and plays event animations. three.js r128 is bundled from npm. It falls back to a flat 2D court if WebGL is unavailable.
-- **Layout**: `src/style.css`. Phone first, a roomier tier at 720px, and a two-column desktop layout at 1100px.
+- **Tuning** lives in `T`, the defender's looks in `LOOKS`, cards in `CARDS`, the starter deck in `DECK`, all in `src/engine/rules.ts`. Adding a card means adding its id to the `CardId` union, its entry in `CARDS`, any special case in `effectOf`, and its placeholder art in `CARD_ART` (`src/ui/art.ts`).
+- **UI** (`src/ui/app.ts`): `renderHUD` (top bar: score to go and possessions left), `renderBeats` (beat tracker and this beat's rule), `renderTiles` (Energy, Pressure, Space and Position tiles, built once by `buildTiles` and refilled), `renderShot` (`shotMeter`), `renderHand`, `renderInfo` (the highlighted card's text), `renderAct` (End beat and Shoot), `renderSheet`. Cards are played by dragging them out of the hand; a tap or click only selects, to preview. "Play again" builds a new game, with a new seed, through the factory passed to `startApp`.
+- **Card previews** (`src/ui/preview.ts`): hovering, selecting or dragging a card plays it on a `fork()` and shows the difference on Energy, Space, Pressure, zone, lean and the shot. The readout leaves out the hand on purpose, since a fork keeps the real deck order and would reveal draws. `test/preview.test.ts` checks that previews change nothing, log nothing and leave the rng alone.
+- **Drag to play** (`src/ui/drag.ts`): pointer events, so mouse and touch both work; releasing above the hand plays the card. A press that moves less than 8px is a tap and selects, as before.
+- **Beat announcement** (`src/ui/beatReveal.ts`): when a beat starts, the new look pops up over the court with the beat marker stepping forward, then shrinks into the beat bar. Skipped under reduced motion. The End beat button pulses (`.nudge`) when energy is 0 or no card in hand is playable.
+- **3D view** (`src/ui/view3d.ts`): cosmetic. It reads `snap()` from the engine and plays event animations, and keeps `himStatus` (the lean badge) over the defender's head. three.js r128 is bundled from npm. It falls back to a flat 2D court if WebGL is unavailable.
+- **Art** (`src/ui/art.ts`): placeholders only. Each card's art panel comes from its `CARD_ART` entry (a tone and an icon) through `cardArt()`, and the defender's portrait from `defenderPortrait()`; swap those for real images.
+- **Layout and skin**: `src/style.css`, which starts with the palette, shape and size tokens (sizes change per tier by overriding the tokens), then one section per component, then the tiers. Phone first: one column, with the shot meter and End beat / Shoot right under it, the hand at the bottom, and the info line floating over the bottom of the court. From 720px the court is the stage: the stat tiles sit on it at the left, the shot meter with End beat and Shoot (`#side`) at the right, the last event at the top, and the info line and a full-width hand below. The overlays are grid items sharing the stage's grid area, not children of `#stage`, so the phone can give them their own rows. Display face: Bangers, bundled from `@fontsource/bangers`.
 
 ## Analytics
 
@@ -32,7 +37,7 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 
 ## Current rules
 
-- **Goal**: score `T.target` points (12) in `T.poss` possessions (7) against one defender, The Gambler. The game is lost as soon as the target is out of reach: when the best shot (`T.pts`, a three today) on every possession left would still fall short. Running out of possessions is the same rule with none left.
+- **Goal**: score `T.target` points (6) in `T.poss` possessions (4) against one defender, The Gambler. The game is lost as soon as the target is out of reach: when the best shot (`T.pts`, a three today) on every possession left would still fall short. Running out of possessions is the same rule with none left.
 - **Beats**: a possession is up to 3 beats. Each beat you draw 5 cards, get 3 energy, and the defender shows a look. Your hand is discarded at the end of the beat.
 - **Space**: the good thing you build. It carries between beats within a possession. Each point is +5% on your shot. Drive spends it.
 - **Position**: Arc, Mid or Paint. It carries between beats. You start each possession at the Arc and only move with cards.
@@ -47,8 +52,8 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 - **Set shot**: from the Arc only, each unspent energy when you shoot adds +10% and lifts the ceiling by the same amount, up to 80%.
 - **Pressure**: each look brings a Pressure number. Cards reduce it. If any is left when the beat settles, you lose half your Space, rounded against you, and with 0 Space he steals the ball. Shooting settles the current beat first.
 - **Looks** (Pressure plus one rule for that beat): Reach In (dribble moves cost 1 more), Body Up (Drive costs 2 more Space), Wall Up (no Drive), Close Out (shots 15% worse except in the Paint), Sag Off (first 3 Space made is lost), Trap (draw 1 fewer).
+- **Due**: rubber banding for cold streaks. A missed shot banks a fifth of its percentage (`T.dueShare`) as Due, which is added to the next shot and its ceiling (never past 100%). Misses stack; a make clears it. A steal does not change it. It is shown as its own segment on the shot meter, so the displayed percentage is always the real chance.
 - **Lean**: a status on the defender. It gives the shot bonus above and lasts until a card uses it.
-- **Lockdown**: his Pressure goes up by 1 every 3 possessions.
 
 ### Starter deck (15 cards)
 
@@ -74,6 +79,7 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 - Driving or backing out in response to the defender's look.
 - Persistence between beats: getting out of a situation you put yourself in.
 - Pressure as "avoid something bad" and Space as "make something good happen".
+- An occasional beat with nothing worth playing is fine; that is why a possession has three. Dead plays (a card played for no effect) are also left allowed, since synergies sometimes need them.
 
 ## Design principles that came out of the conversation
 
@@ -89,16 +95,18 @@ A TypeScript project built with Vite. Node 24 or newer runs the `.ts` files dire
 2. **Does shooting settle the look or dodge it?** Today shooting settles it. The designer read it as "Pressure only hits the next beat". Dodging feeds the stop-early gamble but makes last-beat Pressure meaningless.
 3. **If Composure goes in**: what happens at 0, whether anything restores it, and whether Pump Fake's condition should change (for example "only when he brings 5 or more Pressure").
 4. **Set shot tuning**: +10% per energy may make an 80% three too common. 7% is the fallback.
+5. **Run structure (direction agreed, not designed).** Games are short (6 in 4) so there are more card picks between them. Luck should be amortized across a run, not within a game: a game is usually won, and how well it was won or lost carries forward (for example spare possessions buying a better reward, or a run-long resource such as Composure taking the damage). Difficulty ramps across games, which is the job Lockdown did within one.
 
 ## Layers cut for now, to add back later
 
-Momentum, Heat, make it take it (a highlight bucket keeps the possession), defender Stamina and fouls, defender memory and counter moves, Exert and Tired Legs, passives, multiple decks, a second defender (The Wall), reward picks between games, and a run structure.
+Lockdown (his Pressure rose by 1 every 3 possessions; removed when games were shortened to 4 possessions), Momentum, Heat, make it take it (a highlight bucket keeps the possession), defender Stamina and fouls, defender memory and counter moves, Exert and Tired Legs, passives, multiple decks, a second defender (The Wall), reward picks between games, and a run structure.
 
 ## Balance notes
 
-- `sim/sim.ts` has two bots: one searches every order of plays within a beat, one plays left to right. At 12 in 7 over the default 600 games the searching bot wins 41.0% and the left-to-right bot 7.5% (38.1% and 7.8% over 3000).
+- `sim/sim.ts` has two bots: one searches every order of plays within a beat, one plays left to right. At 6 in 4 with Due the searching bot wins 64.5% and the left-to-right bot 32.2% (3000 games); before Due they won 58.2% and 29.0%. At the earlier 12 in 7 with Lockdown they won 38.1% and 7.8%.
 - The searching bot does not plan across beats, so it understates the set shot and midrange pull-up.
-- Besides wins and plays, the sim reports per bot: steals, which beat the shot came on, the share of shots at the zone's cap (`forecast().pct` equal to `forecast().cap`, so the set shot's lifted ceiling counts), and wasted Space (`forecast().spare`: Space held at the shot above what reached the cap). Measured over 600 games:
+- **Look-ahead bot** (`sim/solver.ts`, `npm run sim:ahead -- [runs]`): scores every line by the chance of winning the game, worked out backwards from the end, so it weighs staying a beat against shooting, knows what the score requires and accounts for Due. It reads the engine, so a rule change needs no retraining. It is near-optimal, not optimal; its header comment lists the approximations. About 2 minutes for 300 games, nearly all of it up front. At 6 in 4 with Due it wins 94.0% of 300 games (its own estimate: 92.1%), taking 796 of 798 shots from the Arc and 85% of them on beat 3.
+- Besides wins and plays, the sim reports per bot: steals, which beat the shot came on, the share of shots at the zone's cap (`forecast().pct` equal to `forecast().cap`, so the set shot's lifted ceiling counts), and wasted Space (`forecast().spare`: Space held at the shot above what reached the cap). Measured over 600 games at 12 in 7 with Lockdown (at 6 in 4 the shape is the same: 76.5% of the searching bot's shots at the cap, Mid 96.0%):
 
   | | Searching bot | Left-to-right bot |
   |---|---|---|

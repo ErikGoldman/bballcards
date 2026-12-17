@@ -2,7 +2,11 @@
 import { T, CARDS, DEF, type CardId } from '../engine/rules.ts';
 import type { Forecast, Game, GameEvent, Possession, Summary } from '../engine/game.ts';
 import { IC, zoneIcon } from './icons.ts';
+import { cardArt, defenderPortrait } from './art.ts';
 import { createView } from './view3d.ts';
+import { previewPlay, readout, type Readout } from './preview.ts';
+import { cardIndexAt, enableCardDrag } from './drag.ts';
+import { announceBeat } from './beatReveal.ts';
 
 function $<E extends HTMLElement = HTMLElement>(s: string): E {
   const el = document.querySelector<E>(s);
@@ -16,13 +20,19 @@ function fxTokens(id: CardId) {
   const c = CARDS[id];
   return c.tok.map(t => tk(IC[t[0]], t[1], t[2] || '', esc(c.text))).join('');
 }
-function pips(n: number, on: number, cls: string) { let h = '<span class="pips ' + cls + '">'; for (let i = 0; i < n; i++) h += '<i class="' + (i < on ? 'on' : '') + '"></i>'; return h + '</span>' }
+const signed = (n: number) => (n > 0 ? '+' : '') + n;
+/* the previewed value when it differs from the current one */
+const changed = <V>(now: V, next: V | undefined) => next !== undefined && next !== now ? String(next) : undefined;
 
 /* newGame is called for the first game and for every "Play again". */
 export function startApp(newGame: () => Game): void {
   const RM = !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let G = newGame(), sel = -1, busy = false, howtoOpen = false, tipText = '';
+  /* sel is the tapped card, hover the card under the mouse, dragging the card being dragged; -1 for none */
+  let G = newGame(), sel = -1, hover = -1, dragging = -1, busy = false, howtoOpen = false, tipText = '';
   const View = createView($('#stage'), RM);
+  /* hover and drag are fleeting, so they win over a selection for what the readouts preview */
+  const transient = () => dragging >= 0 ? dragging : hover;
+  const highlighted = () => transient() >= 0 ? transient() : sel;
 
   /* the current possession; only valid while playing() */
   const pos = (): Possession => G.state.p!;
@@ -34,69 +44,103 @@ export function startApp(newGame: () => Game): void {
     return o.join(', ');
   }
   const TIP = {
+    energy: () => '<b>Energy.</b> You get ' + T.energy + ' each beat to pay for cards. At the Arc, each energy you have not spent when you shoot adds +' + T.set + '% (a set shot).',
     press: () => '<b>Pressure.</b> Bring it down to 0 before the beat ends, or before you shoot. If you do not, you lose half your Space, and with no Space he steals the ball. It resets every beat.',
     rule: () => '<b>' + esc(pos().look.name) + '.</b> ' + esc(pos().look.rule) + ' This only lasts for the current beat.',
     space: () => '<b>Space.</b> It carries from beat to beat. Every point is +' + T.per + '% on your shot. Drive spends it to move in.',
     lean: () => '<b>He is leaning.</b> Your shot is +' + T.lean.Arc + '% while it lasts, or +' + T.lean.Mid + '% from Mid, where you can pull up before he recovers. It stays until a card uses it: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
     zone: () => '<b>Where you are.</b> Your shot starts at ' + T.base.Arc + '% from the Arc (worth 3), ' + T.base.Mid + '% from Mid and ' + T.base.Paint + '% in the Paint (worth 2), plus ' + T.per + '% per Space. The most a shot can be is ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. Mid is the pull-up spot: a lean is worth double there. Position carries between beats.',
   };
-  const isTip = (k: string | undefined): k is keyof typeof TIP => !!k && k in TIP;
   function showTip(html: string) { tipText = html; renderInfo() }
 
+  const stat = (label: string, value: string) => '<span class="stat"><small>' + label + '</small><b>' + value + '</b></span>';
   function renderHUD() {
-    const S = G.state, L = S.p ? G.lock() : 0;
-    $('#score').innerHTML = S.score + '<small>/' + S.target + '</small><span class="poss" title="Possessions left" aria-label="' + S.possLeft + ' possessions left">' + IC.ball + pips(T.poss, S.possLeft, 'p') + '</span>';
-    $('#def').innerHTML = '<b>' + esc(DEF.name) + '</b><span class="ln" title="Lockdown: added to the Pressure he brings. Goes up every ' + T.lockEvery + ' possessions.">' + IC.guard + ' Lockdown <b style="display:inline;font-size:inherit;margin-left:4px">+' + L + '</b></span>';
+    const S = G.state, toGo = Math.max(0, S.target - S.score);
+    $('#score').innerHTML = stat('Score to go', toGo + '<small> pts</small>') + stat('Possessions', S.possLeft + '<small> left</small>');
+    $('#def').innerHTML = '<span class="vs"><small>VS</small> ' + esc(DEF.name) + '</span>' + defenderPortrait();
   }
-  function pressMeter(have: number, need: number, ok: boolean) {
-    const left = Math.max(0, need - have);
-    return '<button class="mt press' + (ok ? ' ok' : '') + '" data-tip="press" aria-label="Pressure: ' + left + ' left of ' + need + '">' + IC.press + '<span class="mb"><span class="ml"><b>Pressure</b><em>' + (ok ? '&#10003; 0' : left) + '<small> of ' + need + '</small></em></span><span class="mbar"><i style="width:' + (need ? left / need * 100 : 0) + '%"></i></span></span></button>';
+  /* what the highlighted card would change, or null if nothing is highlighted or it cannot be played */
+  function previewHighlighted(): Readout | null {
+    const i = highlighted();
+    return playing() && i >= 0 && i < pos().hand.length ? previewPlay(G, i) : null;
   }
-  function renderBeat() {
-    const e = $('#secs'), b = $('#beat');
-    if (!playing()) { e.innerHTML = ''; b.innerHTML = ''; return }
-    const p = pos();
-    e.innerHTML = IC.mom + p.energy + '<small>/' + T.energy + '</small>'; e.title = 'Energy this beat';
-    const it = p.look, f = G.forecast();
-    let h = '<span class="bh"><span class="bts" aria-label="Beat ' + p.beat + ' of ' + T.beats + '">';
-    for (let i = 1; i <= T.beats; i++) h += '<i class="' + (i < p.beat ? 'done' : i === p.beat ? 'now' : '') + '">' + i + '</i>';
-    h += '</span><b class="inm">' + esc(it.name) + '</b></span><span class="mts">';
-    h += it.press ? pressMeter(p.guard, it.press, f.held) : '<span class="mt none">' + IC.press + '<span class="mb"><span class="ml"><b>No Pressure</b></span></span></span>';
-    h += '<button class="mt rule" data-tip="rule" aria-label="Threat: ' + esc(it.rule) + '">' + IC.eye + '<span class="mb"><span class="ml"><b>This beat</b></span><span class="rl">' + esc(it.rule) + '</span></span></button>';
-    b.innerHTML = h + '</span>';
-    b.querySelectorAll<HTMLElement>('button.mt').forEach(x => x.onclick = () => { const k = x.dataset.tip; if (isTip(k)) showTip(TIP[k]()) });
+  function renderReadouts() {
+    const next = previewHighlighted(), now = playing() ? readout(G) : null;
+    renderBeats(); renderTiles(now, next); renderShot(next); renderLeanBadge(now, next);
   }
-  function shotMeter(p: Possession, f: Forecast) {
+  function renderBeats() {
+    const el = $('#beats');
+    if (!playing()) { el.innerHTML = ''; return }
+    const p = pos(), look = p.look;
+    let h = '<ol class="steps" aria-label="Beat ' + p.beat + ' of ' + T.beats + '">';
+    for (let i = 1; i <= T.beats; i++) {
+      const [cls, name] = i < p.beat ? ['done', 'Done'] : i === p.beat ? ['now', esc(look.name)] : ['', '???'];
+      h += '<li class="' + cls + '"><span class="n">' + i + '</span><span class="bl">Beat ' + i + ':</span><b>' + name + '</b></li>';
+    }
+    el.innerHTML = h + '</ol><button class="rule" aria-label="This beat: ' + esc(look.rule) + '">' + IC.eye + '<b>' + esc(look.name) + '</b><span>' + esc(look.rule) + '</span></button>';
+    el.querySelector<HTMLElement>('.rule')!.onclick = () => showTip(TIP.rule());
+  }
+  function shotMeter(p: Possession, f: Forecast, next: Readout | null) {
     const per = T.per, base = T.base[p.zone], keep = f.steal ? 0 : f.space, risk = p.space - keep;
     const lean = p.leaning ? T.lean[p.zone] : 0, close = G.closeOn() ? T.close : 0, setB = f.set;
-    /* preview of the selected card */
-    let after: number | null = null, ghost = 0;
-    if (sel >= 0 && sel < p.hand.length && G.canPlay(sel).ok) { const F = G.fork(); F.playCard(sel); const ff = F.forecast(); after = ff.steal ? 0 : ff.pct; ghost = Math.max(0, (ff.steal ? 0 : ff.space) - keep) }
+    const after = next && next.pct, ghost = next ? Math.max(0, next.kept - keep) : 0;
     let x = 0;
     const seg = (cls: string, w: number, extra = '') => { w = Math.max(0, Math.min(100 - x, w)); const s = '<i class="' + cls + '" style="left:' + x + '%;width:' + w + '%' + extra + '"></i>'; x += w; return s };
     const ticks = (n: number) => n > 0 ? ';background-size:' + (100 / n) + '% 100%' : '';
-    let bar = seg('z', base) + seg('s', keep * per, ticks(keep)) + seg('s risk', risk * per, ticks(risk)) + seg('l', lean) + seg('e', setB) + (ghost ? seg('g', ghost * per, ticks(ghost)) : '');
+    let bar = seg('z', base) + seg('s', keep * per, ticks(keep)) + seg('s risk', risk * per, ticks(risk)) + seg('l', lean) + seg('e', setB) + seg('d', f.due) + (ghost ? seg('g', ghost * per, ticks(ghost)) : '');
     const shown = f.steal ? 0 : f.pct;
     bar += '<i class="mk" style="left:' + shown + '%"></i><i class="cap" style="left:' + f.cap + '%"></i>';
     let lab = '<span class="z">' + p.zone + ' ' + base + '%</span><span class="s">Space ' + keep + ' x ' + per + '% = ' + keep * per + '%</span>';
     if (risk) lab += '<span class="rk">' + risk + ' Space at risk' + (f.steal ? ': steal' : '') + '</span>';
     if (lean) lab += '<span class="l">Lean +' + lean + '%</span>';
     if (setB) lab += '<span class="e">Set shot +' + setB + '%</span>';
+    if (f.due) lab += '<span class="d">Due +' + f.due + '%</span>';
     if (close) lab += '<span class="rk">Close Out -' + close + '%</span>';
     return '<button class="sm" id="shotm" aria-label="Shot ' + shown + ' percent for ' + f.pts + '. Space ' + p.space + '.">' +
-      '<span class="smh"><span>Shot</span><b>' + shown + '%</b>' + (after != null && after !== shown ? '<u>&rarr; ' + after + '%</u>' : '') + '<em>for ' + f.pts + ' · max ' + f.cap + '%</em></span>' +
+      '<span class="smh"><span>Shot</span><b>' + shown + '%</b>' + (after != null && after !== shown ? '<u' + (after < shown ? ' class="down"' : '') + '>&rarr; ' + after + '%</u>' : '') + '<em>for ' + f.pts + ' · max ' + f.cap + '%</em></span>' +
       '<span class="smb">' + bar + '</span><span class="sml">' + lab + '</span></button>';
   }
-  function renderChips() {
-    if (!playing()) { $('#chips').innerHTML = ''; return }
-    const p = pos(), f = G.forecast();
-    let h = '<button class="chip big2" id="zonec" aria-label="You are at the ' + p.zone + ', worth ' + T.pts[p.zone] + '">' + zoneIcon([p.zone]) + '<span>' + p.zone + '</span><b>' + T.pts[p.zone] + 'pt</b></button>';
-    if (p.leaning) h += '<button class="chip big2 hot" id="leanc" aria-label="He is leaning: plus ' + T.lean[p.zone] + ' percent on your shot">' + IC[p.side === 'Left' ? 'leanLeft' : 'leanRight'] + '<span>Leaning</span><b>+' + T.lean[p.zone] + '%</b></button>';
-    h += shotMeter(p, f);
-    $('#chips').innerHTML = h;
+  function renderShot(next: Readout | null) {
+    const el = $('#shot');
+    if (!playing()) { el.innerHTML = ''; return }
+    el.innerHTML = shotMeter(pos(), G.forecast(), next);
     $('#shotm').onclick = () => showTip(TIP.space());
-    $('#zonec').onclick = () => showTip(TIP.zone());
-    const leanc = $opt('#leanc'); if (leanc) leanc.onclick = () => showTip(TIP.lean());
+  }
+  /* The tiles are built once and only refilled, so the Space change animation survives a hover. */
+  const tiles = buildTiles($('#tiles'), key => showTip(TIP[key]()));
+  let lastSpace = { possNo: -1, space: 0 };
+  function renderTiles(now: Readout | null, next: Readout | null) {
+    const host = $('#tiles'); host.hidden = !now; if (!now) return;
+    const need = pos().look.press;
+    fillTile(tiles.energy, { value: String(now.energy), next: changed(now.energy, next?.energy), sub: 'of ' + T.energy, label: 'Energy: ' + now.energy + ' of ' + T.energy });
+    fillTile(tiles.press, { ...pressureTile(now.pressLeft, need), next: changed(now.pressLeft, next?.pressLeft) });
+    fillTile(tiles.space, { value: String(now.space), next: changed(now.space, next?.space), sub: '+' + now.space * T.per + '%', label: 'Space: ' + now.space, state: next && next.space < now.space ? 'down' : undefined });
+    fillTile(tiles.zone, { value: now.zone, next: changed(now.zone, next?.zone), sub: T.pts[now.zone] + 'pt', label: 'You are at the ' + now.zone + ', worth ' + T.pts[now.zone] });
+    const possNo = G.state.possNo;
+    if (possNo === lastSpace.possNo && now.space !== lastSpace.space) popSpaceChange(tiles.space, now.space - lastSpace.space);
+    lastSpace = { possNo, space: now.space };
+  }
+  /* Web Animations rather than CSS, so the reduced-motion check and the cleanup live in one place. */
+  function popSpaceChange(tile: Tile, change: number) {
+    if (RM) return;
+    const pop = document.createElement('i');
+    pop.className = 'pop' + (change < 0 ? ' down' : ''); pop.textContent = signed(change); tile.root.append(pop);
+    pop.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-40px)' }], { duration: 1100, easing: 'ease-out' }).onfinish = () => pop.remove();
+    tile.value.animate([{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
+  }
+  let shownLeanBadge = '';
+  /* Only rewritten when it changes, so its entrance animation plays once per lean rather than on every hover. */
+  function renderLeanBadge(now: Readout | null, next: Readout | null) {
+    const h = now ? leanBadge(now, next) : '';
+    if (h !== shownLeanBadge) { shownLeanBadge = h; View.himStatus.innerHTML = h }
+  }
+  function leanBadge(now: Readout, next: Readout | null) {
+    const willLean = !!next && !now.leaning && next.leaning, willUse = !!next && now.leaning && !next.leaning;
+    if (!now.leaning && !willLean) return '';
+    const shown = willLean && next ? next : now, bonus = T.lean[shown.zone];
+    const [cls, label] = willLean ? [' ghost', 'Leans'] : willUse ? [' used', 'Used'] : ['', 'Leaning'];
+    const tip = 'Leaning: +' + bonus + '% on your shot until a card uses it.';
+    return '<button class="lean' + cls + '" title="' + tip + '" aria-label="' + tip + '">' + IC[shown.side === 'Left' ? 'leanLeft' : 'leanRight'] + '<span><b>' + label + '</b><em>+' + bonus + '% shot</em></span></button>';
   }
   function cardHTML(id: CardId, i: number) {
     const c = CARDS[id]; let cls = 'card', ft = '';
@@ -105,9 +149,9 @@ export function startApp(newGame: () => Game): void {
     else { const n = nowLine(id); if (n) ft = '<span class="now">Now: <b>' + n + '</b></span>' }
     if (i === sel) cls += ' sel';
     const cost = G.costOf(id);
-    return '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' +
-      '<span class="top"><span class="cost' + (cost ? '' : ' free') + '">' + cost + '</span><span class="ty">' + IC.mom + '</span></span>' +
-      '<h3>' + esc(c.name) + '</h3><span class="fx">' + fxTokens(id) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + ft + '</span></button>';
+    return '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' + cardArt(id) +
+      '<span class="cost' + (cost ? '' : ' free') + '" title="Energy cost">' + IC.mom + cost + '</span>' +
+      '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + ft + '</span></span></button>';
   }
   function renderHand() {
     const h = $('#hand'); const sl = h.scrollLeft;
@@ -115,35 +159,50 @@ export function startApp(newGame: () => Game): void {
     h.innerHTML = pos().hand.map((id, i) => cardHTML(id, i)).join(''); h.scrollLeft = sl;
     h.querySelectorAll<HTMLElement>('.card').forEach(b => b.onclick = () => {
       if (busy) return; const i = +b.dataset.i!; sel = sel === i ? -1 : i; tipText = '';
-      renderHand(); renderAct(); renderInfo(); renderChips();
+      renderHand(); renderInfo(); renderReadouts();
+    });
+  }
+  /* Ignored mid-animation: the state has already moved on, and the readouts catch up when it ends. */
+  function setHover(i: number) { if (!busy && i !== hover) { hover = i; renderReadouts(); renderInfo() } }
+  function setDragging(i: number) { dragging = i; $('#app').classList.toggle('dragging', i >= 0); renderReadouts(); renderInfo() }
+  /* Touch has no hover: a tap selects, and the selection drives the preview instead. */
+  function listenToHand(hand: HTMLElement) {
+    hand.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') setHover(cardIndexAt(e.target)) });
+    hand.addEventListener('pointerleave', () => setHover(-1));
+    /* Dropping anywhere above the hand plays the card, as in most card games; back over the hand or below it cancels. */
+    const aboveHand = (_x: number, y: number) => y < hand.getBoundingClientRect().top;
+    enableCardDrag(hand, {
+      canDrag: i => !busy && G.canPlay(i).ok,
+      isDropTarget: aboveHand,
+      onStart: setDragging,
+      onArmed: armed => $('#stage').classList.toggle('armed', armed),
+      onEnd: (i, dropped) => {
+        $('#stage').classList.remove('armed'); setDragging(-1);
+        if (dropped) act(() => G.playCard(i));
+      },
     });
   }
   function renderInfo() {
-    const el = $('#info');
-    if (tipText) { el.innerHTML = tipText; return }
-    if (!playing()) { el.innerHTML = ''; return }
-    const p = pos();
-    if (sel >= 0 && sel < p.hand.length) {
-      const id = p.hand[sel], c = CARDS[id], cp = G.canPlay(sel), n = nowLine(id);
-      el.innerHTML = '<b>' + esc(c.name) + '.</b> ' + esc(c.text) + (cp.ok ? (n ? ' Right now: <b>' + n + '</b>.' : '') : ' <span class="warn">' + esc(cp.reason) + '.</span>'); return;
-    }
-    const left = G.pressLeft();
-    el.innerHTML = (p.look.press ? (left ? '<b>' + left + ' Pressure</b> left to clear, or you lose half your Space. ' : 'Pressure cleared. ') : '') + esc(p.look.rule);
+    /* a hovered or dragged card shows over a tip, and a tip over the selected card */
+    const el = $('#info'), card = transient() >= 0 ? transient() : tipText ? -1 : sel;
+    if (card < 0 && tipText) { el.innerHTML = tipText; return }
+    if (!playing() || card < 0 || card >= pos().hand.length) { el.innerHTML = ''; return }
+    const id = pos().hand[card], c = CARDS[id], cp = G.canPlay(card), n = nowLine(id);
+    el.innerHTML = '<b>' + esc(c.name) + '.</b> ' + esc(c.text) + (cp.ok ? (n ? ' Right now: <b>' + n + '</b>.' : '') : ' <span class="warn">' + esc(cp.reason) + '.</span>');
   }
+  const outOfMoves = (p: Possession) => p.energy === 0 || !p.hand.some((_, i) => G.canPlay(i).ok);
   function renderAct() {
     const on = playing();
-    const pb = $<HTMLButtonElement>('#play'), eb = $<HTMLButtonElement>('#end'), sb = $<HTMLButtonElement>('#shoot');
-    if (on && sel >= 0 && sel < pos().hand.length) { pb.disabled = !G.canPlay(sel).ok; pb.innerHTML = 'Play<small>' + esc(CARDS[pos().hand[sel]].name) + '</small>' }
-    else { pb.disabled = true; pb.innerHTML = 'Play<small>Tap a card</small>' }
+    const eb = $<HTMLButtonElement>('#end'), sb = $<HTMLButtonElement>('#shoot');
     if (on) {
       const p = pos(), last = p.beat >= T.beats, f = G.forecast();
-      eb.disabled = last; eb.innerHTML = 'End beat<small>' + (last ? 'Last beat: shoot' : 'Beat ' + (p.beat + 1) + ' of ' + T.beats + ' next') + '</small>';
+      eb.disabled = last; eb.classList.toggle('nudge', !last && outOfMoves(p)); eb.innerHTML = 'End beat<small>' + (last ? 'Last beat: shoot' : 'Next: beat ' + (p.beat + 1)) + '</small>';
       sb.disabled = false; sb.classList.toggle('risk', f.steal);
-      sb.innerHTML = f.steal ? 'Shoot<small>He steals it first</small>' : 'Shoot · ' + f.pct + '% for ' + f.pts + '<small>' + f.parts.map((x, k) => (k ? (x[1] < 0 ? '- ' : '+ ') : '') + x[0] + ' ' + Math.abs(x[1])).join(' ') + (f.lose ? ' (after losing ' + f.lose + ' Space)' : '') + '</small>';
-    } else { eb.disabled = true; sb.disabled = true; eb.innerHTML = 'End beat<small>&nbsp;</small>'; sb.innerHTML = 'Shoot<small>&nbsp;</small>' }
+      sb.innerHTML = IC.ball + 'Shoot<small>' + (f.steal ? 'He steals it first' : f.pct + '% for ' + f.pts) + '</small>';
+    } else { eb.disabled = true; eb.classList.remove('nudge'); sb.disabled = true; eb.innerHTML = 'End beat<small>&nbsp;</small>'; sb.innerHTML = IC.ball + 'Shoot<small>&nbsp;</small>' }
   }
   function renderLog(text?: string) { $('#log').textContent = text ?? (G.state.log || '') }
-  function renderAll() { renderHUD(); renderBeat(); renderChips(); renderHand(); renderInfo(); renderAct(); renderLog(); View.rest(G.state.phase, G.snap()); renderFlat(); renderSheet() }
+  function renderAll() { renderHUD(); renderReadouts(); renderHand(); renderInfo(); renderAct(); renderLog(); View.rest(G.state.phase, G.snap()); renderSheet() }
 
   /* sheets */
   function openSheet(html: string) { $('#shc').innerHTML = html; $('#sheet').classList.add('on'); $opt('#shc button')?.focus({ preventScroll: true }) }
@@ -158,8 +217,9 @@ export function startApp(newGame: () => Game): void {
       '<li><b>Lean.</b> Some moves make him lean. While he leans your shot is +' + T.lean.Arc + '%, and +' + T.lean.Mid + '% from Mid. It lasts until you use it: Drive moves in for free, Snatch Back gives +7 Space, Spin Move clears his Pressure.</li>' +
       '<li><b>Shoot whenever you like.</b> The current beat is settled first.</li>' +
       '<li><b>Set shot.</b> From the Arc, each energy you have not spent when you shoot adds +' + T.set + '% and lifts the ceiling, up to ' + (T.cap.Arc + T.set * T.energy) + '%.</li>' +
+      '<li><b>Due.</b> Miss, and ' + Math.round(T.dueShare * 100) + '% of that shot is added to your next one and its ceiling. It keeps building until you make one.</li>' +
       '<li><b>Order matters.</b> Openers want to go first, Hesitation doubles what you made this beat, Drive spends Space to move in, and Stepback or Back It Out give ground back. Each card shows what it would do right now.</li>' +
-      '<li>His Pressure goes up every ' + T.lockEvery + ' possessions.</li></ul>' +
+      '</ul>' +
       '<div class="lg">' + LEGEND.map(x => '<span>' + x[0] + x[1] + '</span>').join('') + '</div>' +
       '<div class="row"><button class="big go" id="hgo">' + btn + '</button></div>';
   }
@@ -179,30 +239,70 @@ export function startApp(newGame: () => Game): void {
     let h = '<h2 class="' + (m.made ? 'win' : m.kind === 'steal' ? 'bad' : '') + '">' + title + '</h2><div class="pts">+' + m.points + '</div>';
     h += m.kind === 'steal' ? '<p>You did not clear his Pressure and had no Space to give up. No shot.</p>' : '<p>A ' + m.pts + '-point shot from the ' + m.zone + ' at <b>' + m.pct + '%</b> with ' + m.space + ' Space' + (m.lean ? ' and him leaning' : '') + '.</p>';
     h += '<p>Score <b>' + m.score + ' / ' + m.target + '</b> · ' + plural(m.possLeft, 'possession') + ' left</p>';
+    if (m.due && ph === 'summary') h += '<p class="due">You are due: <b>+' + m.due + '%</b> on your next shot.</p>';
     if (ph === 'summary') {
-      if (m.lockUp) h += '<p class="warn">He locks in: Lockdown +' + m.lockUp + ' on his Pressure.</p>';
       h += '<div class="row"><button class="big go" id="sgo">Next possession</button></div>'; openSheet(h); $('#sgo').onclick = () => act(() => G.next()); return;
     }
     h += ph === 'won' ? '<p class="tag">You win</p>' : '<p class="warn">' + lossReason(m) + '</p>';
     h += '<div class="row"><button class="big go" id="sgo">Play again</button></div>'; openSheet(h);
     $('#sgo').onclick = () => act(() => { G = newGame(); return G.start() });
   }
-  function renderFlat() {
-    const f = $('#flat'); if (View.ok) { f.classList.remove('on'); return }
-    f.classList.add('on'); const s = G.snap(); if (!s) { f.innerHTML = ''; return }
-    const py = s.zone === 'Arc' ? 78 : s.zone === 'Mid' ? 54 : 30, dy = py - (s.gap === 'Tight' ? 10 : 20), dx = 50 + (s.lean === 'Left' ? -12 : s.lean === 'Right' ? 12 : 0);
-    f.innerHTML = '<div class="band" style="top:0;bottom:0;background:#18405c"></div><div class="hoop"></div><div class="dot him" style="left:' + dx + '%;top:' + dy + '%">D</div><div class="dot me" style="left:50%;top:' + py + '%">You</div><div class="note">Flat view: 3D is unavailable here.</div>';
+  let announcedBeat = '';
+  function announceNewBeat() {
+    if (!playing()) { announcedBeat = ''; return }
+    const p = pos(), beat = G.state.possNo + ':' + p.beat;
+    if (beat === announcedBeat) return;
+    announcedBeat = beat;
+    announceBeat($('#stage'), $('#beats'), { beat: p.beat, beats: T.beats, look: p.look.name, rule: p.look.rule });
   }
   function act(fn: () => GameEvent[]) {
     if (busy) return;
     const evs = fn(); if (!evs.length) { renderAll(); return }
-    sel = -1; tipText = ''; busy = true; $('#app').classList.add('busy'); closeSheet();
-    View.play(evs, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll() });
+    sel = hover = -1; tipText = ''; busy = true; $('#app').classList.add('busy'); closeSheet();
+    View.play(evs, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll(); announceNewBeat() });
   }
-  $('#play').onclick = () => { if (sel >= 0) act(() => G.playCard(sel)) };
   $('#end').onclick = () => act(() => G.endBeat());
   $('#shoot').onclick = () => act(() => G.shoot());
   $('#help').onclick = () => showHowto();
+  View.himStatus.onclick = () => showTip(TIP.lean());
+  listenToHand($('#hand'));
 
   renderAll();
+}
+
+type TileKey = 'energy' | 'press' | 'space' | 'zone';
+interface Tile { root: HTMLButtonElement; value: HTMLElement; after: HTMLElement; sub: HTMLElement }
+
+const TILE_SPEC: [TileKey, string, string][] = [
+  ['energy', IC.mom, 'Energy'], ['press', IC.press, 'Pressure'], ['space', IC.sep, 'Space'], ['zone', zoneIcon(['Paint', 'Mid', 'Arc']), 'Position'],
+];
+
+function buildTiles(host: HTMLElement, onTap: (key: TileKey) => void): Record<TileKey, Tile> {
+  const made = {} as Record<TileKey, Tile>;
+  for (const [key, icon, label] of TILE_SPEC) {
+    const root = document.createElement('button');
+    root.className = 'tile ' + key;
+    root.innerHTML = '<span class="tl">' + icon + '<span class="tn">' + label + '</span><span class="ts"></span></span><span class="tv"><b></b><u></u></span>';
+    root.onclick = () => onTap(key);
+    host.append(root);
+    made[key] = { root, value: root.querySelector('b')!, after: root.querySelector('u')!, sub: root.querySelector('.ts')! };
+  }
+  return made;
+}
+
+/* value and sub are HTML; next is the previewed value, if the highlighted card would change it */
+interface TileView { value: string; next?: string; sub: string; label: string; state?: 'ok' | 'none' | 'down' }
+
+function fillTile(t: Tile, v: TileView) {
+  t.value.innerHTML = v.value; t.sub.innerHTML = v.sub;
+  t.after.textContent = v.next ? '\u2192 ' + v.next : '';
+  t.root.dataset.state = v.state ?? '';
+  t.root.setAttribute('aria-label', v.label + (v.next ? ', becomes ' + v.next : ''));
+}
+
+function pressureTile(left: number, need: number): TileView {
+  const label = 'Pressure: ' + left + ' left of ' + need;
+  if (!need) return { value: '0', sub: 'none', label, state: 'none' };
+  if (!left) return { value: '0', sub: '&#10003; Cleared', label, state: 'ok' };
+  return { value: String(left), sub: 'of ' + need, label };
 }
