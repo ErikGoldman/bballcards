@@ -28,3 +28,15 @@ export function saveLog(sql: Sql, h: GameHeader, entries: LogEntry[]): Promise<v
   }
   return sql.runTogether(statements);
 }
+
+export interface Progress { phase: string | null; score: number | null }
+
+export async function progressOf(sql: Sql, gameId: string): Promise<Progress | null> {
+  const [row] = await sql.rows('SELECT phase, score FROM games WHERE id = ?', gameId);
+  return row ? row as unknown as Progress : null;
+}
+
+export async function gamesPlayedBy(sql: Sql, clientId: string): Promise<number> {
+  const [row] = await sql.rows('SELECT count(*) AS n FROM games WHERE client_id = ?', clientId);
+  return Number(row.n);
+}

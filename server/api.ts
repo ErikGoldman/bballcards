@@ -1,11 +1,18 @@
 /* The analytics API: POST /api/log collects play logs, and the GET routes read them back.
    Web-standard Request and Response only, so it runs in a Worker and under Node's tests alike. */
 import type { Sql } from './sql.ts';
-import { saveLog } from './store.ts';
+import { saveAndFindMilestones, type Announce } from './milestones.ts';
 import { parseUpload } from './validate.ts';
 import { builds, gameLog, listGames, stats } from './queries.ts';
 
 const MAX_BODY = 1 << 20;
+
+export interface Api {
+  sql: Sql;
+  /* the read routes' password; they are closed without one */
+  adminToken: string | undefined;
+  announce: Announce;
+}
 
 class HttpError extends Error {
   readonly status: number;
@@ -25,13 +32,13 @@ function requireAdmin(req: Request, token: string | undefined) {
   if (!token || req.headers.get('authorization') !== 'Bearer ' + token) throw new HttpError(401, 'unauthorized');
 }
 
-async function route(req: Request, sql: Sql, adminToken: string | undefined): Promise<Response> {
+async function route(req: Request, { sql, adminToken, announce }: Api): Promise<Response> {
   const url = new URL(req.url), path = url.pathname;
 
   if (req.method === 'POST' && path === '/api/log') {
     const parsed = parseUpload(await readJson(req));
     if (!parsed.ok) throw new HttpError(400, parsed.error);
-    await saveLog(sql, parsed.body.game, parsed.body.entries);
+    (await saveAndFindMilestones(sql, parsed.body.game, parsed.body.entries)).forEach(announce);
     return json(200, { ok: true });
   }
   if (req.method !== 'GET') throw new HttpError(405, 'method not allowed');
@@ -53,9 +60,9 @@ async function route(req: Request, sql: Sql, adminToken: string | undefined): Pr
   throw new HttpError(404, 'not found');
 }
 
-export async function handleApi(req: Request, sql: Sql, adminToken: string | undefined): Promise<Response> {
+export async function handleApi(req: Request, api: Api): Promise<Response> {
   try {
-    return await route(req, sql, adminToken);
+    return await route(req, api);
   } catch (err) {
     if (err instanceof HttpError) return json(err.status, { error: err.message });
     console.error(err);
