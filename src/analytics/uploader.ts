@@ -9,6 +9,9 @@ const MAX_BATCH = 8;
 interface Pending {
   header: GameHeader;
   entries: LogEntry[];
+  /* A game is dealt on every page load, so one nobody has acted in is only a visit. It is held back
+     until the player's first action, and then goes up whole, its start entry included. */
+  played: boolean;
 }
 
 export class Uploader {
@@ -27,9 +30,14 @@ export class Uploader {
 
   push(header: GameHeader, entry: LogEntry): void {
     let g = this.games.get(header.gameId);
-    if (!g) { g = { header, entries: [] }; this.games.set(header.gameId, g) }
+    if (!g) { g = { header, entries: [], played: false }; this.games.set(header.gameId, g) }
     g.entries.push(entry);
+    if (entry.action.type !== 'start') g.played = true;
     void this.flush();
+  }
+
+  private playedGames(): Pending[] {
+    return [...this.games.values()].filter(g => g.played);
   }
 
   private bodyOf(g: Pending, entries: LogEntry[]): string {
@@ -41,7 +49,7 @@ export class Uploader {
     if (this.inFlight) { this.again = true; return }
     this.inFlight = true;
     try {
-      for (const g of this.games.values()) {
+      for (const g of this.playedGames()) {
         while (g.entries.length) {
           const batch = g.entries.slice(0, MAX_BATCH);
           const res = await fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, keepalive: true, body: this.bodyOf(g, batch) });
@@ -60,7 +68,7 @@ export class Uploader {
   /* The page may be closing: hand what is left to the browser. Entries stay queued
      because a hidden tab can come back, and resending is harmless. */
   private beaconAll(): void {
-    for (const g of this.games.values()) {
+    for (const g of this.playedGames()) {
       for (let i = 0; i < g.entries.length; i += MAX_BATCH)
         navigator.sendBeacon(this.url, new Blob([this.bodyOf(g, g.entries.slice(i, i + MAX_BATCH))], { type: 'application/json' }));
     }

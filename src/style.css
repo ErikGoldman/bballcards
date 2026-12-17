@@ -219,7 +219,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 /* ========== Hand and cards ========== */
 /* Cards have a fixed size and the art panel gives up height to the text, so the hand row never grows. */
 #hand{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding:var(--pad);padding:18px var(--pad) calc(8px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:thin}
-#hand:empty{display:none}
+/* Holds its height with no cards in it. Collapsing would hand the space to the court, which resizes the 3D view and reads as a zoom. */
+#hand{box-sizing:content-box;min-height:var(--card-h)}
 .card{flex:0 0 var(--card-w);height:var(--card-h);scroll-snap-align:start;position:relative;display:flex;flex-direction:column;overflow:hidden;text-align:left;
   border:2px solid var(--card-edge,#4a3b60);border-radius:8px;background:linear-gradient(#1d1729,#120e19);transition:transform .15s,border-color .15s,box-shadow .15s}
 .art{position:relative;flex:1 1 0;min-height:44px;display:grid;place-items:center;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 80%,0 100%);
@@ -256,6 +257,27 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .sh h2.win{color:var(--act)}.sh h2.bad{color:var(--press)}
 .sh p{font-size:16px;line-height:1.45;color:#ddd3ec}
 .sh .pts{font:400 60px/1 var(--disp);color:var(--act);text-shadow:0 0 14px #ffd21f88}
+/* game over: the verdict leads, the last possession is a footnote */
+.sh.won{border-color:var(--act);box-shadow:0 0 44px #ffd21f66;text-align:center}
+.sh.lost{border-color:var(--press);box-shadow:0 0 30px #ff476633;background:linear-gradient(170deg,#2a0f1c,var(--panel) 45%);text-align:center}
+.verdict-kicker{margin:0;font:700 13px/1 var(--font);letter-spacing:3px;text-transform:uppercase;color:var(--mute)}
+.sh h2.verdict{margin:6px 0 2px;font-size:clamp(64px,17vw,112px);letter-spacing:2px}
+.sh.won .verdict{color:var(--act);text-shadow:3px 3px 0 var(--brand),0 0 28px #ffd21f88}
+.sh.lost .verdict{color:var(--press);text-shadow:3px 3px 0 #000}
+.final{display:flex;justify-content:center;align-items:baseline;gap:8px;font:400 34px/1 var(--disp);color:var(--mute)}
+.final b{font-size:72px;font-weight:400;color:var(--ink)}
+.sh.won .final b{color:var(--act)}
+.verdict-why{margin:8px 0 0;font-weight:700}
+.sh.lost .verdict-why{color:var(--press)}
+.sh .last{margin:14px 0 0;padding-top:12px;border-top:1px solid #ffffff1f;font-size:14px;color:var(--mute)}
+.sh .last b{color:#ddd3ec}
+.sh.celebrate .verdict{animation:verdict-in .7s cubic-bezier(.2,1.5,.4,1) both}
+.sh.celebrate .final{animation:rise-in .5s .35s ease-out both}
+.sh.celebrate .verdict-why,.sh.celebrate .last,.sh.celebrate .row{animation:rise-in .5s .55s ease-out both}
+@keyframes verdict-in{from{opacity:0;transform:scale(2.4) rotate(-6deg)}to{opacity:1;transform:none}}
+@keyframes rise-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.confetti{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none}
+.confetti i{position:absolute;top:0;border-radius:1px}
 .sh .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .sh .row .big{flex:1}
 .go{--edge:#fff3a8;--fill:var(--act);color:var(--act-ink)}

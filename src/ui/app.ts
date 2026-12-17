@@ -7,6 +7,7 @@ import { createView } from './view3d.ts';
 import { previewPlay, readout, type Readout } from './preview.ts';
 import { cardIndexAt, enableCardDrag } from './drag.ts';
 import { announceBeat } from './beatReveal.ts';
+import { burstConfetti } from './confetti.ts';
 import { runTutorial, tutorialSeen, type TutorialStep } from './tutorial.ts';
 
 function $<E extends HTMLElement = HTMLElement>(s: string): E {
@@ -258,7 +259,7 @@ export function startApp(newGame: () => Game): void {
   }
 
   /* sheets */
-  function openSheet(html: string) { $('#shc').innerHTML = html; $('#sheet').classList.add('on'); $opt('#shc button')?.focus({ preventScroll: true }) }
+  function openSheet(html: string, kind = '') { const sh = $('#shc'); sh.className = 'sh ' + kind; sh.innerHTML = html; $('#sheet').classList.add('on'); $opt('#shc button')?.focus({ preventScroll: true }) }
   function closeSheet() { $('#sheet').classList.remove('on'); $('#shc').innerHTML = '' }
   /* tutorial */
   const tutorialSteps = (): TutorialStep[] => [
@@ -282,21 +283,41 @@ export function startApp(newGame: () => Game): void {
   const lossReason = (m: Summary) => m.possLeft > 0
     ? 'Out of reach: ' + plural(m.possLeft, 'possession') + ' left cannot make up ' + plural(m.target - m.score, 'point') + '.'
     : 'Out of possessions.';
+  const possessionTitle = (m: Summary) => m.kind === 'steal' ? 'Stolen' : m.made ? (m.pts === 3 ? 'Three!' : 'Bucket') : 'Missed';
+  const possessionStory = (m: Summary) => m.kind === 'steal'
+    ? 'You did not clear his Pressure and had no Space to give up. No shot.'
+    : 'A ' + m.pts + '-point shot from the ' + m.zone + ' at <b>' + m.pct + '%</b> with ' + m.space + ' Space' + (m.lean ? ' and him leaning' : '') + '.';
+  function possessionSheet(m: Summary) {
+    let h = '<h2 class="' + (m.made ? 'win' : m.kind === 'steal' ? 'bad' : '') + '">' + possessionTitle(m) + '</h2><div class="pts">+' + m.points + '</div>';
+    h += '<p>' + possessionStory(m) + '</p>';
+    h += '<p>Score <b>' + m.score + ' / ' + m.target + '</b> · ' + plural(m.possLeft, 'possession') + ' left</p>';
+    if (m.due) h += '<p class="due">You are due: <b>+' + m.due + '%</b> on your next shot.</p>';
+    return h + '<div class="row"><button class="big go" id="sgo">Next possession</button></div>';
+  }
+  const winMargin = (m: Summary) => m.possLeft > 0 ? 'With ' + plural(m.possLeft, 'possession') + ' to spare.' : 'On your last possession.';
+  function gameOverSheet(m: Summary, won: boolean) {
+    return '<p class="verdict-kicker">Final</p><h2 class="verdict">' + (won ? 'You win' : 'You lose') + '</h2>' +
+      '<div class="final"><b>' + m.score + '</b><span>/ ' + m.target + '</span></div>' +
+      '<p class="verdict-why">' + (won ? winMargin(m) : lossReason(m)) + '</p>' +
+      '<p class="last"><b>Last possession: ' + possessionTitle(m) + '</b> ' + possessionStory(m) + '</p>' +
+      '<div class="row"><button class="big go" id="sgo">Play again</button></div>';
+  }
+  /* The sheet is rebuilt on every render, so the game it celebrated is remembered to celebrate once. */
+  let celebrated: Game | null = null;
+  function celebrateOnce() {
+    if (celebrated === G || RM) return;
+    celebrated = G;
+    $('#shc').classList.add('celebrate');
+    burstConfetti($('#sheet'));
+  }
   function renderSheet() {
     if (busy) return;
     const S = G.state, ph = S.phase;
     if (ph !== 'summary' && ph !== 'won' && ph !== 'lost') { closeSheet(); return }
     const m = S.summary!;
-    const title = m.kind === 'steal' ? 'Stolen' : m.made ? (m.pts === 3 ? 'Three!' : 'Bucket') : 'Missed';
-    let h = '<h2 class="' + (m.made ? 'win' : m.kind === 'steal' ? 'bad' : '') + '">' + title + '</h2><div class="pts">+' + m.points + '</div>';
-    h += m.kind === 'steal' ? '<p>You did not clear his Pressure and had no Space to give up. No shot.</p>' : '<p>A ' + m.pts + '-point shot from the ' + m.zone + ' at <b>' + m.pct + '%</b> with ' + m.space + ' Space' + (m.lean ? ' and him leaning' : '') + '.</p>';
-    h += '<p>Score <b>' + m.score + ' / ' + m.target + '</b> · ' + plural(m.possLeft, 'possession') + ' left</p>';
-    if (m.due && ph === 'summary') h += '<p class="due">You are due: <b>+' + m.due + '%</b> on your next shot.</p>';
-    if (ph === 'summary') {
-      h += '<div class="row"><button class="big go" id="sgo">Next possession</button></div>'; openSheet(h); $('#sgo').onclick = () => act(() => G.next()); return;
-    }
-    h += ph === 'won' ? '<p class="tag">You win</p>' : '<p class="warn">' + lossReason(m) + '</p>';
-    h += '<div class="row"><button class="big go" id="sgo">Play again</button></div>'; openSheet(h);
+    if (ph === 'summary') { openSheet(possessionSheet(m)); $('#sgo').onclick = () => act(() => G.next()); return }
+    openSheet(gameOverSheet(m, ph === 'won'), ph);
+    if (ph === 'won') celebrateOnce();
     $('#sgo').onclick = () => act(() => { G = newGame(); return G.start() });
   }
   let announcedBeat = '';
