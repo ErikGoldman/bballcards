@@ -355,7 +355,6 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .sh .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .sh .row .big{flex:1}
 .go{--edge:#fff3a8;--fill:var(--act);color:var(--act-ink)}
-.tag{display:inline-block;font:400 20px/1 var(--disp);letter-spacing:1px;padding:5px 10px;background:var(--act);color:var(--act-ink);margin:2px 4px 2px 0;text-transform:uppercase;transform:skewX(var(--skew))}
 
 /* ========== Hovered, held and carried cards ========== */
 .slot.raised .card{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88,0 14px 28px #000c}

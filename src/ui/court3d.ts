@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CAMERA_AZIMUTH } from './camera3d.ts';
 
-export const M = (c: number, o?: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ color: c, ...o });
+const M = (c: number, o?: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const B = (c: number) => new THREE.MeshBasicMaterial({ color: c });
 
 /* court texture: x[-8,8], z[-2,14]; plus the skyline, fence and light poles */
