@@ -39,8 +39,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .due{color:var(--due);font-weight:700}
 
 /* Slanted panels: the shape lives on ::before so the content stays upright. Each sets --edge, --fill and --halo. */
-.tile,.rule,.big,#log,#info,.him-status .off-balance{position:relative;isolation:isolate}
-.tile::before,.rule::before,.big::before,#log::before,#info::before,.him-status .off-balance::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(var(--skew));border:2px solid var(--edge,var(--line));border-radius:5px;background:var(--fill,var(--panel-a));box-shadow:var(--halo,none);transition:border-color .15s,box-shadow .15s}
+.tile,.rule,.big,#log,#info,.player-label .off-balance{position:relative;isolation:isolate}
+.tile::before,.rule::before,.big::before,#log::before,#info::before,.player-label .off-balance::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(var(--skew));border:2px solid var(--edge,var(--line));border-radius:5px;background:var(--fill,var(--panel-a));box-shadow:var(--halo,none);transition:border-color .15s,box-shadow .15s}
 
 /* ========== App grid: phone first, one column ========== */
 #app{height:100%;margin:0 auto;display:grid;position:relative;overflow:hidden;
@@ -102,25 +102,32 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   #app.dragging #stage:not(.armed)::before{animation:drop-target 1s ease-in-out infinite}
   @keyframes drop-target{50%{background:#ffd21f1f;box-shadow:inset 0 0 50px 4px #ffd21f55}}
 }
-#flat{display:none;position:absolute;inset:10px 18px;overflow:hidden;border:2px solid var(--brand);box-shadow:var(--glow) #c13cff66;background:repeating-linear-gradient(115deg,#ffffff06 0 2px,transparent 2px 14px),linear-gradient(#2a1e38,#16111f)}
+#flat{display:none;position:absolute;inset:0;overflow:hidden;background:repeating-linear-gradient(115deg,#ffffff06 0 2px,transparent 2px 14px),linear-gradient(#2a1e38,#16111f)}
 #flat.on{display:block}
-#flat::before{content:"";position:absolute;left:50%;top:0;width:34%;height:46%;translate:-50% 0;background:#c13cff55;border:2px solid #f3e9ff}
-#flat .hoop{position:absolute;left:50%;top:6px;width:34px;height:34px;margin-left:-17px;border:4px solid var(--act);border-radius:50%}
-#flat .dot{position:absolute;left:50%;top:78%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;display:grid;place-items:center;font:400 14px var(--disp);letter-spacing:.5px;transition:left .3s,top .3s}
+#flat>*{position:absolute;top:72%}
+#flat .hoop{width:34px;height:34px;margin:-17px 0 0 -17px;border:4px solid var(--act);border-radius:50%}
+#flat .spot{top:auto;bottom:0;height:46%;padding-left:6px;display:flex;align-items:flex-end;border-left:2px dashed #f3e9ff44;font:400 15px/1.6 var(--disp);letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+#flat .dot{width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;display:grid;place-items:center;font:400 14px var(--disp);letter-spacing:.5px;transition:left .3s,rotate .3s}
 #flat .me{background:var(--ink);color:#111;box-shadow:0 0 0 3px var(--act)}
 #flat .him{background:var(--brand);color:#fff;box-shadow:0 0 0 3px #e6c4ff}
-#flat .note{position:absolute;right:10px;bottom:8px;font-size:12px;color:var(--mute)}
-/* his status effects, kept over his head by the view */
-.him-status{position:absolute;left:0;top:0;width:0;height:0;z-index:1}
-/* beside his dot rather than above it, since the flat court can be very short */
-#flat .him-status{left:calc(100% + 8px);top:50%}#flat .him-status .off-balance{translate:0 50%}
-.him-status .off-balance{--edge:var(--off-balance);--fill:#3a0d32ee;--halo:var(--glow) #ff3fc066;position:absolute;left:0;bottom:0;translate:-50% 0;display:flex;align-items:center;gap:6px;min-height:44px;padding:3px 14px 3px 9px;text-align:left;white-space:nowrap;animation:badge-in .3s ease-out}
-.him-status .off-balance svg{width:24px;height:24px;color:var(--off-balance)}
-.him-status .off-balance b{display:block;font:400 18px/1 var(--disp);letter-spacing:.8px;text-transform:uppercase}
-.him-status .off-balance em{display:block;font:700 12px/1.2 var(--font);font-style:normal;color:#ffb5e6}
-.him-status .off-balance.ghost{--fill:#3a0d3299;opacity:.85;animation:none}
-.him-status .off-balance.ghost::before{border-style:dashed}
-.him-status .off-balance.used{--edge:var(--dim);opacity:.65;animation:none}.him-status .off-balance.used b{text-decoration:line-through}
+/* tipping away from the player, on a flat side so it reads as falling over */
+#flat .him[data-off-balance=Left],#flat .him[data-off-balance=Right]{rotate:50deg;border-radius:50% 50% 50% 4px;animation:totter 1s ease-in-out infinite}
+@keyframes totter{50%{rotate:68deg}}
+#flat .ghost{opacity:.5;transition:none;outline:2px dashed #fff;outline-offset:3px}
+#flat .path{height:0;margin-top:30px;border-top:4px dashed var(--act)}
+#flat .path::after{content:"";position:absolute;right:-4px;top:-12px;border:10px solid transparent;border-left-color:var(--act);border-right:0}
+#flat .path.out::after{right:auto;left:-4px;border:10px solid transparent;border-right-color:var(--act);border-left:0}
+#flat .path[hidden],#flat .ghost[hidden]{display:none}
+#flat .note{top:8px;left:10px;font-size:12px;color:var(--mute)}
+/* one over each player's head, placed by the view; only what is in them takes clicks */
+.player-label{position:absolute;left:0;top:0;width:max-content;z-index:1;pointer-events:none}.player-label>*{pointer-events:auto}
+.player-label .off-balance{--edge:var(--off-balance);--fill:#3a0d32ee;--halo:var(--glow) #ff3fc066;display:flex;align-items:center;gap:6px;min-height:44px;padding:3px 14px 3px 9px;text-align:left;white-space:nowrap;animation:badge-in .3s ease-out}
+.player-label .off-balance svg{width:24px;height:24px;color:var(--off-balance)}
+.player-label .off-balance b{display:block;font:400 18px/1 var(--disp);letter-spacing:.8px;text-transform:uppercase}
+.player-label .off-balance em{display:block;font:700 12px/1.2 var(--font);font-style:normal;color:#ffb5e6}
+.player-label .off-balance.ghost{--fill:#3a0d3299;opacity:.85;animation:none}
+.player-label .off-balance.ghost::before{border-style:dashed}
+.player-label .off-balance.used{--edge:var(--dim);opacity:.65;animation:none}.player-label .off-balance.used b{text-decoration:line-through}
 @keyframes badge-in{from{scale:.3;opacity:0}}
 
 /* ========== Stat tiles: Pressure and Space big, Position smaller, and Energy by the hand ========== */
@@ -356,7 +363,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   #info{font-size:14px}
   /* The court is short here, so while a card is being read its text replaces the last event. */
   #app:has(#info:not(:empty)) #log{display:none}
-  .him-status .off-balance{padding:2px 10px 2px 6px}.him-status .off-balance svg{width:20px;height:20px}.him-status .off-balance b{font-size:16px}
+  .player-label .off-balance{padding:2px 10px 2px 6px}.player-label .off-balance svg{width:20px;height:20px}.player-label .off-balance b{font-size:16px}
 }
 
 /* ========== Roomy (720px+): the court is the stage and the readouts sit on it ========== */

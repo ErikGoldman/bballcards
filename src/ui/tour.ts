@@ -5,7 +5,7 @@ import type { Game } from '../engine/game.ts';
 import { exampleCards } from './cardFace.ts';
 import { readout } from './preview.ts';
 import type { TutorialStep } from './tutorial.ts';
-import type { View } from './view3d.ts';
+import type { View } from './view.ts';
 
 export interface TourStage {
   game: Game;

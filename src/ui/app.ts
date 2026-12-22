@@ -14,7 +14,7 @@ import { renderBeats, renderScore } from './topBar.ts';
 import { tourSteps } from './tour.ts';
 import { runTutorial, tutorialSeen } from './tutorial.ts';
 import type { ObserveTutorial, TutorialOpener } from './tutorialObserver.ts';
-import { createView } from './view3d.ts';
+import { createView } from './view.ts';
 
 /* newGame is called for the first game and for every "Play again", observeTutorial for every trip through the tutorial. */
 export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial): void {
@@ -22,8 +22,8 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   /* selected is the tapped card, hovered the card under the mouse, dragged the card being dragged; -1 for none */
   let game = newGame(), selected = -1, hovered = -1, dragged = -1, busy = false, tip = '';
 
-  const view = createView($('#stage'), reducedMotion);
-  const courtStatus = createCourtStatus({ tiles: $('#tiles'), energy: $('#energy'), himStatus: view.himStatus, reducedMotion, onTip: showTip });
+  const view = createView({ stage: $('#stage'), panel: $('#side'), reducedMotion });
+  const courtStatus = createCourtStatus({ tiles: $('#tiles'), energy: $('#energy'), himLabel: view.labels.him, reducedMotion, onTip: showTip });
   const sheets = createSheets(reducedMotion, {
     onNextPossession: () => act(() => game.next()),
     onPlayAgain: () => act(() => { game = newGame(); return game.start() }),
@@ -55,7 +55,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   const drawShotMeter = (shown: Game, preview: CardPreview | null = null) => renderShotMeter($('#shot'), shown, preview, () => showTip('space'));
   function renderReadouts() {
     const preview = previewHighlighted();
-    renderBeats(game, () => showTip('rule')); courtStatus.render(game, preview); drawShotMeter(game, preview);
+    renderBeats(game, () => showTip('rule')); courtStatus.render(game, preview); drawShotMeter(game, preview); view.ghost(preview && preview.pose);
   }
   const renderInfo = () => renderInfoLine($('#info'), game, infoSubject());
   function renderHighlight() { renderReadouts(); renderInfo() }
