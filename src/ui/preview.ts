@@ -1,5 +1,5 @@
 /* Live card previews: play the card on a fork and read what changed. */
-import type { Game } from '../engine/game.ts';
+import type { Game, Possession } from '../engine/game.ts';
 import type { Side, Zone } from '../engine/rules.ts';
 
 /* The numbers a card can move, as the player sees them. The hand and draw pile are left out on
@@ -18,6 +18,9 @@ export interface Readout {
   /* the shot's ceiling */
   cap: number;
 }
+
+/* null between possessions, when there is nothing to play */
+export const possessionInPlay = (game: Game): Possession | null => game.state.phase === 'play' ? game.state.p : null;
 
 export function readout(game: Game): Readout {
   const p = game.state.p;
