@@ -3,7 +3,7 @@ import { CARDS, T } from '../engine/rules.ts';
 import type { Game, Possession } from '../engine/game.ts';
 import { nowLine } from './cardFace.ts';
 import { esc } from './dom.ts';
-import { possessionInPlay } from './preview.ts';
+import { possessionInPlay, previewCard, type CardPreview } from './preview.ts';
 
 export type TipTopic = 'energy' | 'press' | 'rule' | 'space' | 'offBalance' | 'zone';
 
@@ -22,10 +22,13 @@ export const tipHTML = (topic: TipTopic, p: Possession) => TIPS[topic](p);
 /* What the info line is about: a card by its place in the hand, a tip's HTML, or nothing. */
 export type InfoSubject = { card: number } | { tip: string } | null;
 
+const warn = (text: string) => ' <span class="warn">' + esc(text) + '.</span>';
+const rightNow = (preview: CardPreview) => ' Right now: <b>' + nowLine(preview) + '</b>.' + preview.warnings.map(warn).join('');
+
 export function renderInfoLine(el: HTMLElement, game: Game, subject: InfoSubject): void {
   if (subject && 'tip' in subject) { el.innerHTML = subject.tip; return }
   const p = possessionInPlay(game), id = subject ? p?.hand[subject.card] : undefined;
   if (!subject || !id) { el.innerHTML = ''; return }
-  const c = CARDS[id], check = game.canPlay(subject.card), now = nowLine(game, id);
-  el.innerHTML = '<b>' + esc(c.name) + '.</b> ' + esc(c.text) + (check.ok ? (now ? ' Right now: <b>' + now + '</b>.' : '') : ' <span class="warn">' + esc(check.reason) + '.</span>');
+  const c = CARDS[id], check = game.canPlay(subject.card), preview = previewCard(game, subject.card);
+  el.innerHTML = '<b>' + esc(c.name) + '.</b> ' + esc(c.text) + (check.ok ? '' : warn(check.reason)) + (preview ? rightNow(preview) : '');
 }

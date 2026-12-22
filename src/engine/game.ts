@@ -62,7 +62,7 @@ export interface Snap {
   zone: Zone;
   /* the way he tips, or null while he is balanced */
   offBalance: Side | null;
-  gap: 'Sag' | 'Tight';
+  space: number;
   contest: boolean;
 }
 
@@ -149,7 +149,7 @@ export function createGame(rng: Rng, saved?: GameState): Game {
   }
   function snap(): Snap | null {
     const p = S.p; if (!p) return null;
-    return { zone: p.zone, offBalance: p.offBalance ? p.side : null, gap: p.space >= 5 ? 'Sag' : 'Tight', contest: p.beat > 0 && p.look.press > p.guard };
+    return { zone: p.zone, offBalance: p.offBalance ? p.side : null, space: p.space, contest: p.beat > 0 && p.look.press > p.guard };
   }
   function emit(spec: EventSpec, text = '') {
     ev.push({ ...spec, text, s: snap() } as GameEvent);
@@ -197,10 +197,9 @@ export function createGame(rng: Rng, saved?: GameState): Game {
   }
   /* what the card would do right now: change in Space, Pressure removed */
   function effectOf(id: CardId): Effect {
-    const p = cur(), rem = pressLeft(), c = CARDS[id]; let gain = 0, dg = 0, offBalance: Effect['offBalance'] = c.offBalance ? 1 : 0;
+    const p = cur(), rem = pressLeft(), c = CARDS[id]; let gain = c.doubles ? p.made : 0, dg = 0, offBalance: Effect['offBalance'] = c.offBalance ? 1 : 0;
     switch (id) {
       case 'crossover': gain = p.played === 0 ? 5 : 3; break;
-      case 'hesi': gain = p.made; break;
       case 'stepback': gain = 5; break;
       case 'drive': if (p.offBalance) offBalance = -1; break;
       case 'snatch': gain = 7; offBalance = -1; break;

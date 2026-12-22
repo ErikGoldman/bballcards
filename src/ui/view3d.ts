@@ -15,6 +15,8 @@ export interface View {
   play(evs: GameEvent[], step: (e: GameEvent) => void, done: () => void): void;
 }
 
+/* with this much Space he stands off instead of up close */
+const OPEN_SPACE = 5;
 /* how far to the side he is carried when off-balance */
 const OFF_BALANCE_SHIFT = .55;
 
@@ -44,7 +46,7 @@ function flatView(stage: HTMLElement): View {
       court.classList.toggle('on', !!s); if (!s) return;
       const py = s.zone === 'Arc' ? 78 : s.zone === 'Mid' ? 54 : 30;
       place(meDot, 50, py);
-      place(himDot, 50 + (s.offBalance === 'Left' ? -12 : s.offBalance === 'Right' ? 12 : 0), py - (s.gap === 'Tight' ? 10 : 20));
+      place(himDot, 50 + (s.offBalance === 'Left' ? -12 : s.offBalance === 'Right' ? 12 : 0), py - (s.space < OPEN_SPACE ? 10 : 20));
     },
     play(evs, step, done) { evs.forEach(step); done() },
   };
@@ -99,9 +101,9 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   type Pose = Record<typeof KEYS[number], number>;
   function target(s: Snap): Pose {
     const pz = ZPOS[s.zone], side = s.offBalance === 'Left' ? -1 : s.offBalance === 'Right' ? 1 : 0;
-    return { px: 0, py: 0, pz, pt: 0, dx: side * OFF_BALANCE_SHIFT, dy: 0, dz: pz - (s.gap === 'Tight' ? 1.05 : 2.15), dtz: side * .22, da: s.contest ? 1 : .18, df: 0 };
+    return { px: 0, py: 0, pz, pt: 0, dx: side * OFF_BALANCE_SHIFT, dy: 0, dz: pz - (s.space < OPEN_SPACE ? 1.05 : 2.15), dtz: side * .22, da: s.contest ? 1 : .18, df: 0 };
   }
-  const P: Pose = target({ zone: 'Arc', gap: 'Tight', offBalance: null, contest: false });
+  const P: Pose = target({ zone: 'Arc', space: 0, offBalance: null, contest: false });
   let O: Partial<Pose> = {};
   let ballMode: 'dribble' | 'free' = 'dribble', netK = 0;
   const ballPos = new THREE.Vector3();

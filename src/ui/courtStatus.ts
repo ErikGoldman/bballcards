@@ -1,9 +1,9 @@
 /* The stats on and around the court: the Pressure, Space, Position and Energy tiles, and the badge over the defender. */
 import { T } from '../engine/rules.ts';
 import type { Game } from '../engine/game.ts';
-import { signed } from './dom.ts';
 import { IC, zoneIcon } from './icons.ts';
-import { possessionInPlay, readout, type Readout } from './preview.ts';
+import { possessionInPlay, readout, type CardPreview, type Readout } from './preview.ts';
+import { signed } from './text.ts';
 import type { TipTopic } from './tips.ts';
 
 export interface CourtStatusParts {
@@ -18,8 +18,8 @@ export interface CourtStatusParts {
 }
 
 export interface CourtStatus {
-  /* next is what the highlighted card would make of it, or null */
-  render(game: Game, next: Readout | null): void;
+  /* preview is what the highlighted card would do, or null */
+  render(game: Game, preview: CardPreview | null): void;
 }
 
 type TileKey = 'energy' | 'press' | 'space' | 'zone';
@@ -102,8 +102,8 @@ export function createCourtStatus(parts: CourtStatusParts): CourtStatus {
   }
 
   return {
-    render(game, next) {
-      const p = possessionInPlay(game);
+    render(game, preview) {
+      const p = possessionInPlay(game), next = preview && preview.after;
       parts.tiles.hidden = parts.energy.hidden = !p;
       if (!p) { showBadge(''); return }
       const now = readout(game);

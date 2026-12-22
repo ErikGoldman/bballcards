@@ -76,6 +76,10 @@ export interface CardDef {
   offBalance?: boolean;
   /* cards drawn when played */
   draw?: number;
+  /* doubles the Space made this beat */
+  doubles?: boolean;
+  /* removes Pressure, when there is any */
+  clears?: boolean;
   /* triggers the freeze animation */
   freeze?: boolean;
   /* Space spent unless he is off-balance */
@@ -98,13 +102,13 @@ export type CardId =
 export const CARDS: Record<CardId, CardDef> = {
   crossover: { name: 'Crossover', cost: 1, dribble: true, offBalance: true, text: '+3 Space, or +5 as your first card this beat. Knock him off-balance.', tok: [[['sep', '+5/+3', 'gain'], ['offBalance', 'Off-balance']]] },
   inout: { name: 'In-and-Out', cost: 1, dribble: true, offBalance: true, draw: 1, text: 'Knock him off-balance. Draw 1.', tok: [[['offBalance', 'Off-balance'], ['draw', '+1']]] },
-  hesi: { name: 'Hesitation', cost: 1, freeze: true, dribble: true, text: 'Double the Space you made this beat.', tok: [[['sep', 'x2 beat']]] },
+  hesi: { name: 'Hesitation', cost: 1, doubles: true, freeze: true, dribble: true, text: 'Double the Space you made this beat.', tok: [[['sep', 'x2 beat']]] },
   drive: { name: 'Drive', cost: 0, spend: 3, move: 'in', text: 'Spend 3 Space to move in a zone. If he is off-balance, he recovers and you spend none.', tok: [[['sep', '-3'], 'or', ['offBalance', 'he recovers'], ['in', '']]] },
   snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'If he is off-balance: +7 Space, and he recovers.', tok: [[['offBalance', 'he recovers'], 'then', ['sep', '+7', 'gain']]] },
-  spin: { name: 'Spin Move', cost: 2, text: 'If he is off-balance: clear all Pressure, and he recovers. If not: -2 Pressure.', tok: [[['offBalance', 'he recovers'], 'then', ['press', 'clear']], ['or', ['press', '-2']]] },
+  spin: { name: 'Spin Move', cost: 2, clears: true, text: 'If he is off-balance: clear all Pressure, and he recovers. If not: -2 Pressure.', tok: [[['offBalance', 'he recovers'], 'then', ['press', 'clear']], ['or', ['press', '-2']]] },
   stepback: { name: 'Stepback', cost: 1, move: 'out', lift: 15, text: '+5 Space. Move out a zone: your maximum shot there is +15% until you move. Inside the Arc only.', tok: [[['sep', '+5', 'gain'], ['out', '']], [['ball', 'max +15%']]] },
-  backout: { name: 'Back It Out', cost: 1, move: 'out', text: '-6 Pressure. Move out a zone. Inside the Arc only.', tok: [[['press', '-6'], ['out', '']]] },
-  protect: { name: 'Protect the Ball', cost: 1, text: '-5 Pressure.', tok: [[['press', '-5']]] },
+  backout: { name: 'Back It Out', cost: 1, clears: true, move: 'out', text: '-6 Pressure. Move out a zone. Inside the Arc only.', tok: [[['press', '-6'], ['out', '']]] },
+  protect: { name: 'Protect the Ball', cost: 1, clears: true, text: '-5 Pressure.', tok: [[['press', '-5']]] },
   pump: { name: 'Pump Fake', cost: 0, offBalance: true, needsHeat: true, text: 'Only when his Pressure is higher than your Space: knock him off-balance.', tok: [[['press', '> Space'], 'then', ['offBalance', 'Off-balance']]] },
   setshot: { name: 'Set Shot', cost: 2, lift: 15, text: 'Your maximum shot from where you stand is +15% until you move.', tok: [[['ball', 'max +15%']]] },
   sizeup: { name: 'Size Up', cost: 1, draw: 2, text: 'Draw 2. Free as your first card this beat.', tok: [[['draw', '+2'], ['mom', '0 first']]] },

@@ -2,11 +2,11 @@
    It holds no selection of its own; it reports what the player did and is told what to show. */
 import { CARDS, type CardId } from '../engine/rules.ts';
 import type { Game } from '../engine/game.ts';
-import { cardFace, nowLine } from './cardFace.ts';
+import { cardFace, shortNowLine } from './cardFace.ts';
 import { esc } from './dom.ts';
 import { cardIndexAt, enableCardDrag } from './drag.ts';
 import { IC } from './icons.ts';
-import { possessionInPlay } from './preview.ts';
+import { possessionInPlay, previewCard } from './preview.ts';
 
 export interface HandHooks {
   canDrag(i: number): boolean;
@@ -26,9 +26,9 @@ export interface Hand {
 }
 
 function cardHTML(game: Game, id: CardId, i: number, selected: boolean) {
-  const c = CARDS[id], check = game.canPlay(i); let cls = 'card', footer = '';
+  const c = CARDS[id], check = game.canPlay(i), preview = previewCard(game, i); let cls = 'card', footer = '';
   if (!check.ok) { cls += ' off'; footer = '<span class="why' + (check.byLook ? ' rd' : '') + '">' + esc(check.reason) + '</span>' }
-  else { const now = nowLine(game, id); if (now) footer = '<span class="now">Now: <b>' + now + '</b></span>' }
+  else if (preview) footer = '<span class="now">Now: <b>' + shortNowLine(preview) + '</b></span>';
   if (selected) cls += ' sel';
   const card = '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' + cardFace(id, footer, { effect: game.effectOf(id), check }) + '</button>';
   return '<div class="slot">' + card + (selected && check.ok ? playButton(id, i) : '') + '</div>';

@@ -1,7 +1,8 @@
 /* The sheets over the court between possessions and at the end of a game. */
 import type { Game, Summary } from '../engine/game.ts';
 import { burstConfetti } from './confetti.ts';
-import { $, $opt, plural } from './dom.ts';
+import { $, $opt } from './dom.ts';
+import { plural } from './text.ts';
 
 export interface SheetHooks { onNextPossession(): void; onPlayAgain(): void }
 export interface Sheets {

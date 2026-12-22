@@ -1,10 +1,10 @@
 /* What is printed on a card, and how this beat's look changes it. */
 import { CARDS, type CardId, type Token } from '../engine/rules.ts';
-import type { Effect, Game, PlayCheck } from '../engine/game.ts';
+import type { Effect, PlayCheck } from '../engine/game.ts';
 import { cardArt } from './art.ts';
 import { esc } from './dom.ts';
 import { IC } from './icons.ts';
-import { possessionInPlay } from './preview.ts';
+import type { CardPreview, Change } from './preview.ts';
 
 const CONNECTORS = { then: '<i class="cn" aria-label="then">&rarr;</i>', or: '<i class="cn">or</i>' };
 /* A card in the hand, as this beat's look leaves it. Example cards have none and show what is printed. */
@@ -42,10 +42,9 @@ export function cardFace(id: CardId, footer: string, live: Live | null): string 
 const exampleCard = (id: CardId) => '<span class="card example" role="img" aria-label="' + esc(CARDS[id].name + '. ' + CARDS[id].text) + '">' + cardFace(id, '', null) + '</span>';
 export const exampleCards = (...ids: CardId[]) => '<div class="tut-cards">' + ids.map(exampleCard).join('') + '</div>';
 
-/* what the card would do right now, in words */
-export function nowLine(game: Game, id: CardId): string {
-  const e = game.effectOf(id), o: string[] = [];
-  if (e.space) o.push((e.space > 0 ? '+' : '') + e.space + ' Space'); if (e.relief) o.push('-' + e.relief + ' Pressure');
-  if (e.offBalance > 0 && !possessionInPlay(game)?.offBalance) o.push('knocks him off-balance'); if (e.offBalance < 0) o.push('he recovers');
-  return o.join(', ');
-}
+const inWords = (preview: CardPreview, leftOut: Change['kind'][]) =>
+  preview.changes.filter(c => !leftOut.includes(c.kind)).map(c => c.text).join(', ') || 'nothing';
+/* What the card would do right now, in words. The cost is left out: the card already shows it. */
+export const nowLine = (preview: CardPreview) => inWords(preview, ['energy']);
+/* For the card itself, which has no room on a phone for what the shot meter previews anyway. */
+export const shortNowLine = (preview: CardPreview) => inWords(preview, ['energy', 'max', 'shot']);

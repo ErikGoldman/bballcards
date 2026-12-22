@@ -6,7 +6,7 @@ import { announceBeat } from './beatReveal.ts';
 import { createCourtStatus } from './courtStatus.ts';
 import { $ } from './dom.ts';
 import { createHand } from './hand.ts';
-import { possessionInPlay, previewPlay, type Readout } from './preview.ts';
+import { possessionInPlay, previewCard, type CardPreview } from './preview.ts';
 import { createSheets } from './sheets.ts';
 import { renderShotMeter } from './shotMeter.ts';
 import { renderInfoLine, tipHTML, type InfoSubject, type TipTopic } from './tips.ts';
@@ -50,12 +50,12 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   /* a hovered or dragged card shows over a tip, and a tip over the selected card */
   const infoSubject = (): InfoSubject => transient() < 0 && tip ? { tip } : highlighted() >= 0 ? { card: highlighted() } : null;
   /* what the highlighted card would change, or null if nothing is highlighted or it cannot be played */
-  const previewHighlighted = (): Readout | null => previewPlay(game, highlighted());
+  const previewHighlighted = (): CardPreview | null => previewCard(game, highlighted());
 
-  const drawShotMeter = (shown: Game, next: Readout | null = null) => renderShotMeter($('#shot'), shown, next, () => showTip('space'));
+  const drawShotMeter = (shown: Game, preview: CardPreview | null = null) => renderShotMeter($('#shot'), shown, preview, () => showTip('space'));
   function renderReadouts() {
-    const next = previewHighlighted();
-    renderBeats(game, () => showTip('rule')); courtStatus.render(game, next); drawShotMeter(game, next);
+    const preview = previewHighlighted();
+    renderBeats(game, () => showTip('rule')); courtStatus.render(game, preview); drawShotMeter(game, preview);
   }
   const renderInfo = () => renderInfoLine($('#info'), game, infoSubject());
   function renderHighlight() { renderReadouts(); renderInfo() }

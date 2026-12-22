@@ -1,7 +1,7 @@
 /* The shot meter: the chance to score and what it is made of, and the maximum from where you stand. */
 import { T } from '../engine/rules.ts';
 import type { Game, Possession } from '../engine/game.ts';
-import { possessionInPlay, type Readout } from './preview.ts';
+import { possessionInPlay, type CardPreview, type Readout } from './preview.ts';
 
 /* A percentage on the meter, with what the highlighted card would make it. */
 const meterFigure = (name: string, now: number, after: number | null, cls = '') =>
@@ -29,10 +29,10 @@ function shotMeter(game: Game, p: Possession, next: Readout | null) {
     '<span class="smb">' + bar + '</span><span class="smc" style="--cap:' + f.cap + '%">' + meterFigure('Max', f.cap, next && next.cap, 'max') + '</span><span class="sml">' + lab + '</span></button>';
 }
 
-/* next is what the highlighted card would make of the shot, or null */
-export function renderShotMeter(el: HTMLElement, game: Game, next: Readout | null, onTap: () => void): void {
+/* preview is what the highlighted card would do, or null */
+export function renderShotMeter(el: HTMLElement, game: Game, preview: CardPreview | null, onTap: () => void): void {
   const p = possessionInPlay(game);
   if (!p) { el.innerHTML = ''; return }
-  el.innerHTML = shotMeter(game, p, next);
+  el.innerHTML = shotMeter(game, p, preview && preview.after);
   el.querySelector<HTMLElement>('#shotm')!.onclick = onTap;
 }
