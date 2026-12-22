@@ -13,7 +13,7 @@ export function renderActionButtons(session: Session): void {
   const { game } = session;
   const end = $<HTMLButtonElement>('#end'), shoot = $<HTMLButtonElement>('#shoot'), p = possessionInPlay(game);
   const label = (endNote: string, shootNote: string) => {
-    end.innerHTML = 'End beat<small>' + endNote + '</small>';
+    end.innerHTML = 'End phase<small>' + endNote + '</small>';
     shoot.innerHTML = IC.ball + 'Shoot<small>' + shootNote + '</small>';
   };
   if (!p) { end.disabled = shoot.disabled = true; end.classList.remove('nudge'); label('&nbsp;', '&nbsp;'); return }
@@ -25,7 +25,7 @@ export function renderActionButtons(session: Session): void {
   mark(end, { t: 'endBeat' }); mark(shoot, { t: 'shoot' });
   end.disabled = last; end.classList.toggle('nudge', !last && !session.wants({ t: 'endBeat' }) && session.check({ t: 'endBeat' }).ok && outOfMoves(game, p));
   shoot.disabled = false; shoot.classList.toggle('risk', f.steal || f.futile);
-  label(last ? 'Last beat: shoot' : 'Next: beat ' + (p.beat + 1), shotOutcome(f));
+  label(last ? 'Last phase: shoot' : 'Next: phase ' + (p.beat + 1), shotOutcome(f));
 }
 
 /* What each button would do, by the button's id. */

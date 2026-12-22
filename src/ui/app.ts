@@ -26,7 +26,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   /* the game on screen, and the player's own, which is another one while the tutorial runs */
   let session = freePlay(newGame()), own = session;
   /* highlighted is the card in the hand to preview, -1 for none */
-  let highlighted = -1, busy = false;
+  let highlighted = -1, holding = false, busy = false;
   /* put off until the events being shown are over */
   let postponed: (() => void) | null = null;
   /* the open tip and what was tapped for it */
@@ -49,7 +49,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     /* The card is highlighted at this point, so the popup already gives the reason. */
     onRefused: i => { const verdict = session.check({ t: 'play', i }); popup.stress(); if (!verdict.ok) announce(verdict.reason) },
     onHighlight: i => { if (i === highlighted) return; highlighted = i; if (!busy) renderHighlight() },
-    onHold: hold => markCourt($('#app'), $('#stage'), hold),
+    onHold: hold => { holding = !!hold; markCourt($('#app'), $('#stage'), hold); if (!busy) renderPopup() },
   });
 
   function showTip(topic: TipTopic, anchor: HTMLElement) {
@@ -58,9 +58,11 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     announce($('#popup').textContent!);
   }
   function closeTip() { if (tip) { tip = null; renderPopup() } }
+  /* The coach says what the card it asks for does, so the popup waits until the card is picked up. */
+  const coachSpeaksForHighlighted = () => !holding && session.wants({ t: 'play', i: highlighted });
   function renderPopup() {
-    if (highlighted >= 0 && possessionInPlay(session.game)) popup.show(cardNoteHTML(session.game, highlighted, checkHighlighted()), hand.raisedBox(highlighted), [playersArea($('#stage'))]);
-    else if (tip) popup.show(tip.html, tip.anchor, tutorial.isOpen() ? [$('#coach').getBoundingClientRect()] : []);
+    if (highlighted >= 0 && possessionInPlay(session.game) && !coachSpeaksForHighlighted()) popup.show(cardNoteHTML(session.game, highlighted, checkHighlighted()), hand.raisedBox(highlighted), [playersArea($('#stage'))]);
+    else if (tip) popup.show(tip.html, tip.anchor);
     else popup.hide();
   }
 
@@ -71,9 +73,10 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     return pointedAction && previewAction(session.game, pointedAction);
   }
 
+  const drawShotMeter = (shown: Game, preview: Preview | null) => renderShotMeter($('#shot'), shown, preview, meter => showTip('shot', meter));
   function renderReadouts() {
     const { game } = session, preview = previewHighlighted();
-    renderBeats(game, rule => showTip('rule', rule)); courtStatus.render(game, preview); renderShotMeter($('#shot'), game, preview, meter => showTip('shot', meter)); view.ghost(preview && preview.pose);
+    renderBeats(game, rule => showTip('rule', rule)); courtStatus.render(game, preview); drawShotMeter(game, preview); view.ghost(preview && preview.pose);
   }
   function renderHighlight() { renderReadouts(); renderPopup() }
   const renderLog = (text: string) => { $('#log').textContent = text };
@@ -124,7 +127,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     renderAll();
     act(() => opening);
   }
-  const tutorial = createTutorial(observeTutorial, {
+  const tutorial = createTutorial(reducedMotion, observeTutorial, {
     /* The coach introduces the lesson, so its first beat is not announced. */
     onEnter: lesson => { putOnScreen(lesson); announcedBeat = beatOnScreen(); renderAll() },
     onLeave: () => whenSettled(() => {
@@ -132,6 +135,8 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
       if (own.game.state.phase === 'intro') startOwnGame(); else { renderAll(); greetNewBeat() }
     }),
     onReadOn: renderAll,
+    drawMeter: shown => drawShotMeter(shown, null),
+    askedCard: () => hand.raisedBox(session.game.state.p!.hand.findIndex((_, i) => session.wants({ t: 'play', i }))),
   });
 
   $('#end').onclick = () => attempt({ t: 'endBeat' }, $('#end'));

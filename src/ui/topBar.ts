@@ -18,12 +18,12 @@ export function renderBeats(game: Game, onRuleTap: (rule: HTMLElement) => void):
   const el = $('#beats'), p = game.state.p;
   if (!p) return;
   const look = p.look;
-  let h = '<ol class="steps" aria-label="Beat ' + p.beat + ' of ' + T.beats + '">';
+  let h = '<ol class="steps" aria-label="Phase ' + p.beat + ' of ' + T.beats + '">';
   for (let i = 1; i <= T.beats; i++) {
     const [cls, name] = i < p.beat ? ['done', 'Done'] : i === p.beat ? ['now', esc(look.name)] : ['', '???'];
-    h += '<li class="' + cls + '"><span class="n">' + i + '</span><span class="bl">Beat ' + i + ':</span><b>' + name + '</b></li>';
+    h += '<li class="' + cls + '"><span class="n">' + i + '</span><span class="bl">Phase ' + i + ':</span><b>' + name + '</b></li>';
   }
-  el.innerHTML = h + '</ol><button class="rule" aria-label="This beat: ' + esc(look.rule) + '">' + IC.eye + '<b>' + esc(look.name) + '</b><span>' + esc(look.rule) + '</span></button>';
+  el.innerHTML = h + '</ol><button class="rule" aria-label="This phase: ' + esc(look.rule) + '">' + IC.eye + '<b>' + esc(look.name) + '</b><span>' + esc(look.rule) + '</span></button>';
   const rule = el.querySelector<HTMLElement>('.rule')!;
   rule.onclick = () => onRuleTap(rule);
 }

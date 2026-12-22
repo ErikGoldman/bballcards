@@ -59,7 +59,7 @@ function changesBetween(now: Readout, after: Readout, drawn: number): Change[] {
   const space = after.space - now.space, pressure = after.pressLeft - now.pressLeft, energy = after.energy - now.energy;
   numeric('space', space, signed(space) + ' Space');
   numeric('pressure', pressure, signed(pressure) + ' Pressure');
-  if (after.offBalance !== now.offBalance) changes.push({ kind: 'offBalance', knocked: after.offBalance, text: after.offBalance ? 'Off-balance' : 'He recovers' });
+  if (after.offBalance !== now.offBalance) changes.push({ kind: 'offBalance', knocked: after.offBalance, text: after.offBalance ? 'Off-balance' : 'Off-balance removed' });
   if (after.zone !== now.zone) changes.push({ kind: 'move', to: after.zone, text: 'Move ' + ZONE_PHRASE[after.zone] });
   numeric('draw', drawn, 'Draw ' + drawn);
   numeric('energy', energy, signed(energy) + ' Energy');
@@ -70,7 +70,7 @@ function changesBetween(now: Readout, after: Readout, drawn: number): Change[] {
 
 function warningsFor(game: Game, id: CardId, now: Readout, after: Readout): string[] {
   const card = CARDS[id], effect = game.effectOf(id), warnings: string[] = [];
-  if (card.doubles && !effect.gain && !effect.lost) warnings.push('No Space made this beat to double');
+  if (card.doubles && !effect.gain && !effect.lost) warnings.push('No Space made this phase to double');
   if (effect.lost) warnings.push('Sag Off takes ' + effect.lost + ' of the Space');
   if (card.offBalance && now.offBalance) warnings.push('He is already off-balance');
   if (card.clears && !effect.relief) warnings.push('No Pressure to clear');

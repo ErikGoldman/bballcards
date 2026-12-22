@@ -1,4 +1,4 @@
-import type { TokenIcon, Zone } from '../engine/rules.ts';
+import type { TokenIcon } from '../engine/rules.ts';
 
 const sv = (d: string) => '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 
@@ -15,8 +15,3 @@ export const IC = {
   guard: sv('<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>'),
   press: sv('<path d="M3 14h9l3-3h5l-2 3 2 3h-5l-3-3"/><path d="M4 9l2 1.5M5 19l2-1.5"/>'),
 } satisfies Record<TokenIcon, string> & Record<string, string>;
-
-export function zoneIcon(zs: Zone[]): string {
-  const on = (z: Zone) => zs.indexOf(z) >= 0 ? 'fill="currentColor"' : 'opacity=".4"';
-  return sv('<circle cx="12" cy="3.5" r="2"/><rect x="8" y="7.5" width="8" height="3.5" rx="1" '+on('Paint')+'/><rect x="5" y="13" width="14" height="3.5" rx="1" '+on('Mid')+'/><rect x="2" y="18.5" width="20" height="3.5" rx="1" '+on('Arc')+'/>');
-}

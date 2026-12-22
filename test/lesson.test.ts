@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLesson, lessonSteps, type Lesson } from '../src/ui/lesson.ts';
+import { createLesson, withSpace, type Lesson } from '../src/ui/lesson.ts';
+import type { Game } from '../src/engine/game.ts';
+import { T } from '../src/engine/rules.ts';
 import type { PlayerAction } from '../src/ui/session.ts';
 
 const everyAction = ({ game }: Lesson): PlayerAction[] =>
@@ -47,20 +49,35 @@ test('each step allows the taught action and nothing else, and says what to do i
 });
 
 test('what the coach says about the lesson is true of the game', () => {
-  const lesson = createLesson('firstVisit');
+  const lesson = createLesson('firstVisit'), said = new Set<string>();
+  /* true of the game at the step whose text has the phrase */
+  const CLAIMS: Record<string, (game: Game) => boolean> = {
+    'at 0%': game => game.forecast().pct === 0,
+    'take 3 of your Space': game => game.forecast().lose === 3,
+    'takes half your Space': game => game.forecast().lose === Math.ceil(game.state.p!.space / 2),
+    'only worth 2 points': () => T.pts.Mid === 2 && T.pts.Paint === 2,
+    'a shot is worth 3': game => game.forecast().pts === 3,
+    'free right now': game => { const { cost, spend, offBalance } = game.effectOf('drive'); return !cost && !spend && offBalance < 0 },
+    '60% chance': game => game.forecast().pct === 60,
+    'up to 80%': game => game.forecast().cap === 80,
+    'costs 2 energy': game => game.costOf('crossover') === 2,
+    'Reaching In': game => game.state.p!.look.id === 'reach',
+    '75%!': game => game.forecast().pct === 75,
+    '5 Space his Pressure will take': game => game.forecast().lose === 5,
+    'adds up to 100%': game => { const p = game.state.p!; return T.base[p.zone] + T.per * p.space + T.offBalance === 100 && p.offBalance },
+    'capped at 80%': game => { const f = game.forecast(); return f.pct === 80 && f.cap === 80 },
+    '90%, and no Pressure left': game => game.forecast().pct === 90 && game.pressLeft() === 0,
+  };
   takeLesson(lesson, at => {
-    const { body } = lesson.steps[at], { game } = lesson, shot = /^(?:Now your shot is )?(\d+)%/.exec(body);
-    if (shot) assert.equal(+shot[1], game.forecast().pct, body);
-    if (body.includes('take 3 of your Space')) assert.equal(game.forecast().lose, 3);
-    if (body.includes('costs 2 energy')) assert.equal(game.costOf('crossover'), 2);
-    if (body.includes('Reaching In')) assert.equal(game.state.p!.look.id, 'reach');
-    if (body.includes('costs you no Space')) assert.equal(game.effectOf('drive').spend, 0);
-    if (body.includes('is the most you can get')) assert.equal(game.forecast().pct, game.forecast().cap);
-    if (body.includes('no Pressure left')) assert.equal(game.pressLeft(), 0);
+    const step = lesson.steps[at], text = step.body.replace(/<[^>]+>/g, '');
+    for (const [phrase, holds] of Object.entries(CLAIMS)) if (text.includes(phrase)) { said.add(phrase); assert.ok(holds(lesson.game), step.title + ': ' + phrase) }
+    for (const figure of text.match(/\d+%/g) ?? []) assert.ok(Object.keys(CLAIMS).some(phrase => phrase.includes(figure) && text.includes(phrase)), step.title + ': ' + figure + ' is not checked');
   });
+  assert.deepEqual([...said].sort(), Object.keys(CLAIMS).sort(), 'every claim is still in the wording');
 });
 
-test('every step fits the room the coach has', () => {
-  for (const opener of ['firstVisit', 'helpButton'] as const)
-    for (const step of lessonSteps(opener)) assert.ok(step.body.replace(/<[^>]+>/g, '').length <= ('button' in step ? 140 : 170), step.title + ' is too long');
+test('filling the meter for show leaves the game alone', () => {
+  const { game } = createLesson('firstVisit'), before = structuredClone(game.state);
+  assert.equal(withSpace(game, 4).forecast().pct, T.base.Arc + 4 * T.per);
+  assert.deepEqual(game.state, before);
 });

@@ -14,7 +14,7 @@ function buildPopup(a: BeatAnnouncement): HTMLElement {
   let steps = '';
   for (let i = 1; i <= a.beats; i++) steps += '<i>' + i + '</i>';
   pop.innerHTML = '<span class="bp-steps" style="--count:' + a.beats + '">' + steps + '</span>' +
-    '<small>Beat ' + a.beat + '</small><b>' + escapeHtml(a.look) + '</b><span>' + escapeHtml(a.rule) + '</span>';
+    '<small>Phase ' + a.beat + '</small><b>' + escapeHtml(a.look) + '</b><span>' + escapeHtml(a.rule) + '</span>';
   return pop;
 }
 

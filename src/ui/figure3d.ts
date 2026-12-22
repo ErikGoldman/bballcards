@@ -19,6 +19,8 @@ export interface Figure {
   arms: THREE.Group[];
   legs: THREE.Mesh[];
   shadow: THREE.Mesh;
+  /* 1 is as built, less is fainter */
+  fade(strength: number): void;
 }
 
 /* Front is -z. opacity below 1 makes a ghost. */
@@ -44,7 +46,10 @@ function buildFigure(kit: Kit, opacity: number): Figure {
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(.42, 16), flat(0x000000, .35)); shadow.rotation.x = -Math.PI / 2; root.add(shadow);
   /* on the shadow, which already lies flat and stays on the floor when he jumps */
   const halo = new THREE.Mesh(new THREE.RingGeometry(.5, .58, 32), flat(kit.ring, .85)); halo.position.z = .002; shadow.add(halo);
-  return { root, body, trunk, arms, legs, shadow };
+  const looks: { material: THREE.Material; opacity: number; transparent: boolean }[] = [];
+  root.traverse(o => { if (o instanceof THREE.Mesh) { const material = o.material as THREE.Material; looks.push({ material, opacity: material.opacity, transparent: material.transparent }) } });
+  const fade = (strength: number) => { for (const { material, opacity, transparent } of looks) { material.opacity = opacity * strength; material.transparent = transparent || strength < 1 } };
+  return { root, body, trunk, arms, legs, shadow, fade };
 }
 
 export function buildMe(opacity = 1): Figure {

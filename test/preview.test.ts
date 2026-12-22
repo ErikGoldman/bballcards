@@ -66,7 +66,7 @@ const EXPECTED: Record<CardId, string[]> = {
   inout: ['Off-balance', 'Draw 1', '-1 Energy', '+15% shot'],
   hesi: ['+4 Space', '-1 Energy', '+10% shot'],
   drive: ['-3 Space', 'Move to the Paint', '+10% max', '+10% shot'],
-  snatch: ['+7 Space', 'He recovers', '-1 Energy'],
+  snatch: ['+7 Space', 'Off-balance removed', '-1 Energy'],
   spin: ['-2 Pressure', '-2 Energy'],
   stepback: ['+5 Space', 'Move to the Arc', '-1 Energy', '-10% max', '-20% shot'],
   backout: ['-4 Pressure', 'Move to the Arc', '-1 Energy', '-25% max', '-20% shot'],
@@ -82,7 +82,7 @@ test('a preview lists everything each card would do', () => {
 });
 
 test('a preview warns about the parts of a card that would do nothing', () => {
-  assert.deepEqual(warnings('hesi', { made: 0 }), ['No Space made this beat to double']);
+  assert.deepEqual(warnings('hesi', { made: 0 }), ['No Space made this phase to double']);
   assert.deepEqual(warnings('crossover', { offBalance: true }), ['He is already off-balance']);
   for (const id of ['protect', 'backout', 'spin'] as const) assert.deepEqual(warnings(id, { guard: 9 }), ['No Pressure to clear'], id);
   assert.deepEqual(warnings('crossover', { absorb: 3 }, 'sag'), ['Sag Off takes 3 of the Space']);

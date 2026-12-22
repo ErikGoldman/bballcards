@@ -13,6 +13,7 @@ export interface Live { effect: Effect; check: PlayCheck }
 const overruled = (printed: string, now: string) => '<s>' + printed + '</s><b class="rd">' + now + '</b>';
 const walledOff = (icon: Token[0], { check }: Live) => icon === 'in' && !check.ok && !!check.byLook;
 function chipLabel([, label, role]: Token, { effect: e }: Live) {
+  if (role === 'usedUp') return '<s class="used-up" aria-label="remove ' + esc(label) + '">' + esc(label) + '</s>';
   if (role === 'gain' && e.lost) return overruled('+' + (e.gain + e.lost), '+' + e.gain);
   return label ? '<b>' + esc(label) + '</b>' : '';
 }

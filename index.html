@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Iso Night</title>
-<meta name="claude:search" content="Iso Night is a one-on-one basketball offense deckbuilder prototype on a night streetball court in 3D. Each possession is three beats: the defender brings Pressure and a threat, and you play cards to clear the Pressure, bank Space and work into a good spot on the floor, then shoot. Score the target before your possessions run out. A small Slay the Spire style card game.">
+<meta name="claude:search" content="Iso Night is a one-on-one basketball offense deckbuilder prototype on a night streetball court in 3D. Each possession is three phases: the defender brings Pressure and a threat, and you play cards to clear the Pressure, bank Space and work into a good spot on the floor, then shoot. Score the target before your possessions run out. A small Slay the Spire style card game.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 </head>
@@ -15,20 +15,22 @@
     <div id="def"></div>
     <button id="help" aria-label="Tutorial">?</button>
   </header>
-  <section id="coach" aria-label="Tutorial" aria-live="polite" hidden></section>
+  <div id="lesson-bar" hidden><b>Tutorial</b><span id="lesson-count"></span><button id="lesson-skip">Skip tutorial</button></div>
   <nav id="beats" aria-label="Beats"></nav>
   <div id="stage"></div>
   <div id="log" aria-live="polite"></div>
   <div id="side">
     <div id="shot"></div>
     <div id="act">
-      <button class="big" id="end" disabled>End beat<small>&nbsp;</small></button>
+      <button class="big" id="end" disabled>End phase<small>&nbsp;</small></button>
       <button class="big" id="shoot" disabled>Shoot<small>&nbsp;</small></button>
     </div>
   </div>
   <div id="energy" hidden></div>
   <div id="hand"></div>
 </div>
+<div id="coach-shade" hidden></div>
+<section id="coach" aria-label="Tutorial" aria-live="polite" hidden></section>
 <div id="announce" role="status"></div>
 <div id="sheet" role="dialog" aria-modal="true"><div class="sh" id="shc"></div></div>
 <script type="module" src="/src/main.ts"></script>

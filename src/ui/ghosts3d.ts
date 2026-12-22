@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildHim, buildMe, poseHim, poseMe } from './figure3d.ts';
 import type { Pose } from './pose.ts';
 
-const OPACITY = .62;
+const OPACITY = .75;
 /* On a drive the player's ghost is drawn going past the defender on the camera's side, not hidden behind him. */
 const DRIVE_PAST = .55;
 /* smaller differences than this are the same place */
@@ -30,8 +30,8 @@ function buildArrow() {
 }
 
 export interface Ghosts {
-  /* Only the figures that would end up somewhere else are drawn. */
-  show(now: Pose, next: Pose): void;
+  /* Only the figures that would end up somewhere else are drawn. Returns whether the player would move. */
+  show(now: Pose, next: Pose): boolean;
   hide(): void;
   /* keeps an off-balance ghost tottering */
   sway(amount: number): void;
@@ -51,6 +51,7 @@ export function createGhosts(scene: THREE.Scene): Ghosts {
       him.root.visible = differs(now, after, ['dx', 'dz', 'stumble']);
       poseMe(me, { ...after, px: after.pz < now.pz ? DRIVE_PAST : after.px }); poseHim(him, after, 0);
       if (iMove) arrow.point(now.pz, after.pz);
+      return iMove;
     },
     sway(amount) { if (next) poseHim(him, next, amount) },
   };

@@ -91,7 +91,7 @@ export interface Effect {
   relief: number;
   cost: number;
   spend: number;
-  /* 1 knocks him off-balance, -1 lets him recover */
+  /* 1 knocks him off-balance, -1 removes it */
   offBalance: -1 | 0 | 1;
   /* what this beat's look adds to the price, already counted in cost and spend: energy (Reach In) and Space (Body Up) */
   costUp: number;
@@ -234,7 +234,7 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     if (e.spend) bits.push('-' + e.spend + ' Space');
     if (e.relief) bits.push('-' + e.relief + ' Pressure');
     if (e.offBalance > 0 && !wasOffBalance) bits.push('he is off-balance');
-    if (e.offBalance < 0) bits.push('he recovers');
+    if (e.offBalance < 0) bits.push('off-balance removed');
     if (c.lift) bits.push('maximum +' + c.lift + '%');
     if (c.draw) { const k = drawN(c.draw); bits.push('Draw ' + k) }
     emit({ t: 'card', id }, c.name + (bits.length ? ': ' + bits.join(', ') : '') + '.');

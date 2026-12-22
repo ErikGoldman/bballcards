@@ -12,6 +12,8 @@ import type { View, ViewParts } from './view.ts';
 
 /* room between the higher head and the labels, in metres */
 const HEADROOM = .15;
+/* how much of the players is left where they stand while a move is previewed: their ghosts would run into them otherwise */
+const LEFT_BEHIND = .16;
 const SWAY_SPEED = .006;
 /* the moment the dribble and the sway are frozen at under reduced motion: the ball at hand height */
 const STILL = 209;
@@ -65,6 +67,12 @@ export function create3dView(parts: ViewParts, R: THREE.WebGLRenderer): View {
   function placeLabels() {
     const mine = camera.onStage(P.px, FIGURE_HEIGHT + HEADROOM, P.pz), his = camera.onStage(P.dx, FIGURE_HEIGHT + HEADROOM, P.dz);
     track.follow(mine.x, his.x, Math.min(mine.y, his.y), free);
+  }
+
+  function previewPose(next: Pose | null) {
+    const moves = !!next && ghosts.show(P, next);
+    if (!next) ghosts.hide();
+    me.fade(moves ? LEFT_BEHIND : 1); him.fade(moves ? LEFT_BEHIND : 1); ball.visible = ballShadow.visible = !moves;
   }
 
   /* animation queue */
@@ -144,9 +152,9 @@ export function create3dView(parts: ViewParts, R: THREE.WebGLRenderer): View {
 
   return {
     labels: track.labels,
-    ghost(pose) { if (pose) ghosts.show(P, poseFor(pose)); else ghosts.hide() },
+    ghost(pose) { previewPose(pose && poseFor(pose)) },
     play(evs, step, done) {
-      ghosts.hide();
+      previewPose(null);
       onDone = done; onStep = step;
       for (const e of evs) Q.push(mk(e));
       if (!Q.length && !cur) { const d = onDone; onDone = null; d() }
