@@ -141,7 +141,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tile[data-state=down] .tv u{color:var(--press)}
 .tile .pop{position:absolute;left:12px;top:-16px;z-index:2;font:400 calc(var(--tile-v) * .9)/1 var(--disp);font-style:normal;color:var(--after);text-shadow:0 2px 6px #000;pointer-events:none}
 .tile .pop.down{color:var(--press)}
-/* Energy: a column of its own beside the hand, so the cards scroll past it and not under it. */
+/* Energy: a column of its own beside the hand, so the fan stays clear of it. */
 #energy{align-self:center;width:var(--energy-w);margin-left:var(--pad)}
 #energy[hidden]{display:none}
 #energy .tile{width:100%;align-items:center;gap:4px;padding:8px 2px;text-align:center}
@@ -242,14 +242,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #shoot svg{width:.9em;height:.9em}
 #shoot small{flex-basis:100%;text-align:center;color:#4a3b00;font-size:13px}
 #shoot.risk{--edge:var(--press);--fill:#4a1322;--halo:none;color:var(--ink)}#shoot.risk small{color:#ffb3c2}
-#app.busy .big,#app.busy .card,#app.busy .play{pointer-events:none}
+#app.busy .big,#app.busy .slot *{pointer-events:none}
 
 /* ========== Hand and cards ========== */
-/* Cards have a fixed size and the art panel gives up height to the text, so the hand row never grows. */
-#hand{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding:var(--pad);padding:18px var(--pad) calc(8px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:thin}
-/* Holds its height with no cards in it. Collapsing would hand the space to the court, which resizes the 3D view and reads as a zoom. */
-#hand{box-sizing:content-box;min-height:var(--card-h)}
-.card{flex:0 0 var(--card-w);height:var(--card-h);scroll-snap-align:start;position:relative;display:flex;flex-direction:column;overflow:hidden;text-align:left;
+/* The cards are placed by fan.ts from the bottom centre, so they take no room of their own. The hand's height is fixed:
+   following the cards, an empty hand would give its space to the court, which resizes the 3D view and reads as a zoom. */
+#hand{position:relative;z-index:2;height:calc(var(--card-h) + 26px + env(safe-area-inset-bottom,0px));margin:0 var(--pad);user-select:none;-webkit-user-select:none}
+/* The card gives up art height to the text, so every card is the same size. */
+.card{flex:0 0 var(--card-w);height:var(--card-h);position:relative;display:flex;flex-direction:column;overflow:hidden;text-align:left;
   border:2px solid var(--card-edge,#4a3b60);border-radius:8px;background:linear-gradient(#1d1729,#120e19);transition:transform .15s,border-color .15s,box-shadow .15s}
 .art{position:relative;flex:1 1 0;min-height:44px;display:grid;place-items:center;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 80%,0 100%);
   background:repeating-linear-gradient(120deg,#ffffff10 0 2px,transparent 2px 11px),radial-gradient(90% 80% at 70% 20%,var(--a) ,transparent 70%),linear-gradient(150deg,var(--a),var(--b))}
@@ -269,20 +269,23 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .card .ft .why{color:#ff8aa0;font-style:italic}
 .card .ft .why.rd{color:var(--read);font-style:normal;font-weight:700}
 .card .ft .now b{color:var(--ink)}
-.card.off{opacity:.55}.card.off .art{filter:grayscale(.85)}
-/* A card in the hand sits in a slot, which is also what holds the selected card's Play button. */
-.slot{flex:0 0 var(--card-w);position:relative;scroll-snap-align:start}
-.slot .card{width:100%}
-/* Top right, clear of the cost badge; the negative top follows the selected card's lift. */
-.play{position:absolute;z-index:2;right:6px;top:-6px;display:flex;align-items:center;gap:3px;min-height:40px;padding:0 13px 0 9px;border:2px solid #fff3a8;border-radius:999px;background:var(--act);color:var(--act-ink);font:400 21px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;box-shadow:0 0 16px #ffd21faa,0 6px 14px #000c}
+/* Dimmed rather than see-through, since cards overlap. */
+.card.off{filter:brightness(.55) saturate(.35)}
+/* A card in the hand: its slot is only a layer of the pile, and holds the hit area and the stand with the card on it. */
+.slot{position:absolute;inset:0;pointer-events:none}
+.slot>*{pointer-events:auto}
+.hit,.stand{position:absolute;left:calc(50% - var(--card-w) / 2);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:var(--card-w);height:var(--card-h);transform-origin:50% 100%;touch-action:none}
+.stand{transition:transform .18s cubic-bezier(.2,.8,.3,1)}
+.stand .card{width:100%;box-shadow:0 0 0 1px #0b0910,-6px 4px 14px #000a}
+.slot.leaving *{pointer-events:none}
+.play{position:absolute;z-index:2;right:6px;top:6px;display:flex;align-items:center;gap:3px;min-height:40px;padding:0 13px 0 9px;border:2px solid #fff3a8;border-radius:999px;background:var(--act);color:var(--act-ink);font:400 21px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;box-shadow:0 0 16px #ffd21faa,0 6px 14px #000c}
 .play svg{width:.8em;height:.8em}
 #app.dragging .play{display:none}
 @media (prefers-reduced-motion:no-preference){
   .play{animation:play-in .18s cubic-bezier(.2,1.4,.4,1)}
   @keyframes play-in{from{opacity:0;scale:.6}}
 }
-.card.sel,.card.dragging{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88;opacity:1}
-#hand .card.sel{transform:translateY(-12px)}
+.card.sel,.card.dragging{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88}
 /* effect tokens */
 .fx{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .fxl{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
@@ -333,12 +336,9 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tag{display:inline-block;font:400 20px/1 var(--disp);letter-spacing:1px;padding:5px 10px;background:var(--act);color:var(--act-ink);margin:2px 4px 2px 0;text-transform:uppercase;transform:skewX(var(--skew))}
 
 /* ========== Hover and drag ========== */
-#hand .card{transform-origin:50% 100%;touch-action:pan-x;user-select:none;-webkit-user-select:none}
-@media (hover:hover){
-  #hand .card:hover{--card-edge:var(--act);transform:translateY(-12px);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88,0 12px 24px #000a;z-index:1}
-  #hand .card.off:hover{--card-edge:var(--press);box-shadow:0 0 14px #ff476666}
-}
-#hand .card.held{opacity:.25;transform:none;box-shadow:none}
+.slot.raised .card{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88,0 14px 28px #000c}
+.slot.raised .card.off{--card-edge:var(--press);box-shadow:0 0 14px #ff476666,0 14px 28px #000c;filter:brightness(.85) saturate(.5)}
+#hand .card.held{opacity:.25;box-shadow:none}
 .card.dragging{position:fixed;left:0;top:0;z-index:10;margin:0;pointer-events:none;rotate:-3deg}
 .card.dragging.armed{--card-edge:#fff3a8;box-shadow:0 0 0 3px var(--act),0 0 30px var(--act),0 18px 40px #000c;rotate:0deg}
 #app.dragging,#app.dragging *{cursor:grabbing}
@@ -348,7 +348,11 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   :root{--card-h:188px;--tile-l:10px}
   .sml{font-size:10.5px;gap:2px 9px;min-height:calc(2 * 1.2em)}
   .tile .ts,.tile.zone .tn,#energy .tn{display:none}
-  #hand{padding-left:8px;scroll-padding-left:8px}
+  #hand{margin-left:8px}
+  /* Only a strip of each card shows until it is raised, so it carries the cost and a name running down it, over full-height art. */
+  .slot:not(.raised) h3{position:absolute;left:5px;top:36px;bottom:4px;margin:0;padding:0;writing-mode:vertical-rl;font-size:18px;white-space:nowrap}
+  .slot:not(.raised) .body,.slot:not(.raised) .cost s{display:none}
+  .slot:not(.raised) .art{clip-path:none;padding-left:24px}
   #info{font-size:14px}
   /* The court is short here, so while a card is being read its text replaces the last event. */
   #app:has(#info:not(:empty)) #log{display:none}
@@ -385,7 +389,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   #log{max-width:min(440px,calc(100% - var(--tiles-w) - var(--side-w) - 4 * var(--pad)));justify-self:start;margin-left:calc(var(--tiles-w) + 2 * var(--pad));font-size:15px}
   #info{grid-area:info;align-self:auto;margin:0;padding:8px var(--pad) 0;min-height:calc(2 * 1.3em + 8px);--edge:transparent;--fill:transparent}
   #info:empty{display:block}
-  #hand{gap:12px;padding:20px var(--pad) 10px;justify-content:safe center}
+  /* As wide a margin as Energy takes on the other side, so the hand is centred under the court. */
+  #hand{margin-right:calc(var(--energy-w) + 2 * var(--pad))}
   .card .body{padding:7px 10px 9px}
   #sheet{align-items:center;padding:24px}
   .sh{max-width:860px;border:2px solid var(--brand);padding:28px 32px}

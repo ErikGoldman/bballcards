@@ -28,7 +28,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     onNextPossession: () => act(() => game.next()),
     onPlayAgain: () => act(() => { game = newGame(); return game.start() }),
   });
-  const hand = createHand($('#hand'), {
+  const hand = createHand($('#hand'), reducedMotion, {
     canDrag: i => !busy && game.canPlay(i).ok,
     onTap: i => { if (!busy) select(i) },
     onPlay: i => act(() => game.playCard(i)),
@@ -88,7 +88,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   function act(perform: () => GameEvent[]) {
     if (busy) return;
     const events = perform(); if (!events.length) { renderAll(); return }
-    selected = hovered = -1; tip = ''; busy = true; $('#app').classList.add('busy'); sheets.close();
+    selected = hovered = -1; tip = ''; busy = true; $('#app').classList.add('busy'); sheets.close(); hand.removeSpent(game);
     view.play(events, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll(); greetNewBeat() });
   }
 
