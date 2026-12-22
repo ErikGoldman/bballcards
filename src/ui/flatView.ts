@@ -47,14 +47,7 @@ export function createFlatView(parts: ViewParts): View {
   onResize(parts, draw);
   return {
     labels: track.labels,
-    himBounds() {
-      const dot = him.getBoundingClientRect(), label = track.labels.him.getBoundingClientRect();
-      if (!label.width) return dot;
-      const left = Math.min(dot.left, label.left), top = Math.min(dot.top, label.top);
-      return new DOMRect(left, top, Math.max(dot.right, label.right) - left, Math.max(dot.bottom, label.bottom) - top);
-    },
     ghost(pose) { ghost = pose; draw() },
-    glide(s) { shown = s; draw() },
     rest(_phase, s) { shown = s; draw() },
     play(evs, step, done) { ghost = null; draw(); evs.forEach(step); done() },
   };

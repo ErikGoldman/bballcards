@@ -4,7 +4,7 @@
 /* the player's first visit, or the ? button */
 export type TutorialOpener = 'firstVisit' | 'helpButton';
 export type TutorialOutcome = 'finished' | 'skipped';
-/* A step's index is its place in the steps given to runTutorial. */
+/* A step's index is its place in the titles given to ObserveTutorial. */
 export interface TutorialObserver {
   onStep(index: number): void;
   onEnd(outcome: TutorialOutcome): void;

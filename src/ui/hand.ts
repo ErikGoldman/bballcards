@@ -1,9 +1,10 @@
 /* The hand: a fan of cards, one lasting element each so they can move, and every way of pointing at one.
    It reports which card is highlighted, held, played or refused, and is told what is in the hand. */
 import { CARDS, type CardId } from '../engine/rules.ts';
-import type { Game } from '../engine/game.ts';
+import type { Game, PlayCheck } from '../engine/game.ts';
 import { cardFace, nowLine } from './cardFace.ts';
 import { cardIndexAt, listenForCards } from './cardInput.ts';
+import { shake } from './dom.ts';
 import { fanOut, REST_SCALE, type CardPose } from './fan.ts';
 import { placesBefore, type HeldCards } from './handChange.ts';
 import { RESTING, type Hold, type PickUp } from './pickUp.ts';
@@ -13,7 +14,10 @@ import { possessionInPlay, previewCard } from './preview.ts';
 export interface HandHooks {
   /* false while the game is busy, when the hand does not respond */
   ready(): boolean;
-  playable(i: number): boolean;
+  /* whether the player may play a card, and why not */
+  check(i: number): PlayCheck;
+  /* true for a card the player is being asked to play, which then stands out */
+  wants(i: number): boolean;
   onPlay(i: number): void;
   /* The player tried to pick up a card they cannot play. The card itself has already shaken its head. */
   onRefused(i: number): void;
@@ -48,8 +52,8 @@ const setPose = (el: HTMLElement, pose: CardPose, scale: number) => {
   el.style.transform = 'translate(' + pose.x.toFixed(1) + 'px,' + pose.y.toFixed(1) + 'px) rotate(' + pose.angle.toFixed(2) + 'deg) scale(' + scale + ')';
 };
 
-function printCard({ id, card }: HeldCard, game: Game, i: number) {
-  const check = game.canPlay(i), preview = previewCard(game, i);
+function printCard({ id, card }: HeldCard, game: Game, i: number, check: PlayCheck) {
+  const preview = previewCard(game, i);
   const outcome = check.ok ? ['Now: ' + nowLine(preview!), ...preview!.warnings] : ['Cannot be played: ' + check.reason];
   card.classList.toggle('off', !check.ok);
   card.setAttribute('aria-disabled', String(!check.ok));
@@ -57,7 +61,6 @@ function printCard({ id, card }: HeldCard, game: Game, i: number) {
   setHTML(card, cardFace(id, { effect: game.effectOf(id), check }));
 }
 
-const SHAKE = { frames: [0, -9, 8, -6, 4, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), duration: 320 };
 const DEAL = { duration: 320, stagger: 55 }, LEAVE = 260;
 
 export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: boolean, hooks: HandHooks): Hand {
@@ -137,7 +140,7 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
   el.addEventListener('focusout', () => { focused = -1; showHighlight() });
   const input = listenForCards(el, court, {
     ready: hooks.ready,
-    playable: hooks.playable,
+    playable: i => hooks.check(i).ok,
     onChange(state) {
       pickUp = state;
       cards.forEach(({ card }, i) => {
@@ -149,7 +152,7 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
     },
     onPlay(how) { played = how; hooks.onPlay(how.i) },
     onRefuse(i) {
-      if (!reducedMotion) cards[i].card.animate(SHAKE.frames, SHAKE.duration);
+      shake(cards[i].card, reducedMotion);
       hooks.onRefused(i);
     },
   });
@@ -163,7 +166,7 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
       cards.push(...drawn);
       numberCards();
       shown = { ...shown, ids: cards.map(c => c.id) };
-      cards.forEach((held, i) => printCard(held, game, i));
+      cards.forEach((held, i) => { printCard(held, game, i, hooks.check(i)); held.slot.classList.toggle('wanted', hooks.wants(i)) });
       layOut();
     },
     removeSpent(game) {
