@@ -9,7 +9,8 @@ export interface DragHooks {
   onEnd(i: number, dropped: boolean): void;
 }
 
-const cardAt = (target: EventTarget | null) => (target as HTMLElement | null)?.closest<HTMLElement>('.card[data-i]') ?? null;
+/* Anywhere in its slot counts, since a raised card has moved off part of its place in the hand. */
+const cardAt = (target: EventTarget | null) => (target as HTMLElement | null)?.closest('.slot')?.querySelector<HTMLElement>('.card[data-i]') ?? null;
 const indexOf = (card: HTMLElement) => +card.dataset.i!;
 
 export function cardIndexAt(target: EventTarget | null): number {
@@ -60,14 +61,15 @@ export function enableCardDrag(hand: HTMLElement, hooks: DragHooks): void {
   hand.addEventListener('click', e => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault() } }, true);
 
   function beginDrag(p: Press): Drag {
-    const r = p.card.getBoundingClientRect(), ghost = p.card.cloneNode(true) as HTMLElement;
+    /* A card in the fan is turned and scaled, so its box on screen gives only its centre. */
+    const r = p.card.getBoundingClientRect(), { offsetWidth: width, offsetHeight: height } = p.card, ghost = p.card.cloneNode(true) as HTMLElement;
     ghost.classList.add('dragging');
-    Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px' });
+    Object.assign(ghost.style, { width: width + 'px', height: height + 'px' });
     document.body.append(ghost);
     p.card.setPointerCapture(p.id);
     p.card.classList.add('held');
     hooks.onStart(p.i);
-    return { ...p, ghost, dx: p.x0 - r.left, dy: p.y0 - r.top, armed: false };
+    return { ...p, ghost, dx: p.x0 - (r.left + r.right - width) / 2, dy: p.y0 - (r.top + r.bottom - height) / 2, armed: false };
   }
   function moveGhost(d: Drag, x: number, y: number) {
     d.ghost.style.transform = 'translate(' + (x - d.dx) + 'px,' + (y - d.dy) + 'px)';
