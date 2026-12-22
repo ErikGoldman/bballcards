@@ -1,12 +1,12 @@
 /* Wires the UI parts to a game: holds what the player is pointing at, runs actions and redraws. */
 import { T } from '../engine/rules.ts';
 import type { Game, GameEvent } from '../engine/game.ts';
-import { renderActionButtons } from './actionButtons.ts';
+import { previewAction, renderActionButtons, watchActionButtons, type Action } from './actionButtons.ts';
 import { announceBeat } from './beatReveal.ts';
 import { createCourtStatus } from './courtStatus.ts';
 import { $ } from './dom.ts';
 import { createHand } from './hand.ts';
-import { possessionInPlay, previewCard, type CardPreview } from './preview.ts';
+import { possessionInPlay, previewCard, type Preview } from './preview.ts';
 import { createSheets } from './sheets.ts';
 import { renderShotMeter } from './shotMeter.ts';
 import { renderInfoLine, tipHTML, type InfoSubject, type TipTopic } from './tips.ts';
@@ -21,9 +21,11 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   const reducedMotion = !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* selected is the tapped card, hovered the card under the mouse, dragged the card being dragged; -1 for none */
   let game = newGame(), selected = -1, hovered = -1, dragged = -1, busy = false, tip = '';
+  /* the End beat or Shoot button being pointed at */
+  let pointedAction: Action | null = null;
 
   const view = createView({ stage: $('#stage'), panel: $('#side'), reducedMotion });
-  const courtStatus = createCourtStatus({ tiles: $('#tiles'), energy: $('#energy'), himLabel: view.labels.him, reducedMotion, onTip: showTip });
+  const courtStatus = createCourtStatus({ labels: view.labels, energy: $('#energy'), reducedMotion, onTip: showTip });
   const sheets = createSheets(reducedMotion, {
     onNextPossession: () => act(() => game.next()),
     onPlayAgain: () => act(() => { game = newGame(); return game.start() }),
@@ -49,10 +51,10 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   const highlighted = () => transient() >= 0 ? transient() : selected;
   /* a hovered or dragged card shows over a tip, and a tip over the selected card */
   const infoSubject = (): InfoSubject => transient() < 0 && tip ? { tip } : highlighted() >= 0 ? { card: highlighted() } : null;
-  /* what the highlighted card would change, or null if nothing is highlighted or it cannot be played */
-  const previewHighlighted = (): CardPreview | null => previewCard(game, highlighted());
+  /* what the highlighted button or card would change, or null if nothing is highlighted or it cannot be played */
+  const previewHighlighted = (): Preview | null => transient() < 0 && pointedAction ? previewAction(game, pointedAction) : previewCard(game, highlighted());
 
-  const drawShotMeter = (shown: Game, preview: CardPreview | null = null) => renderShotMeter($('#shot'), shown, preview, () => showTip('space'));
+  const drawShotMeter = (shown: Game, preview: Preview | null = null) => renderShotMeter($('#shot'), shown, preview, () => showTip('space'));
   function renderReadouts() {
     const preview = previewHighlighted();
     renderBeats(game, () => showTip('rule')); courtStatus.render(game, preview); drawShotMeter(game, preview); view.ghost(preview && preview.pose);
@@ -88,14 +90,18 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   function act(perform: () => GameEvent[]) {
     if (busy) return;
     const events = perform(); if (!events.length) { renderAll(); return }
-    selected = hovered = -1; tip = ''; busy = true; $('#app').classList.add('busy'); sheets.close(); hand.removeSpent(game);
+    selected = hovered = -1; pointedAction = null; tip = ''; busy = true; $('#app').classList.add('busy'); sheets.close(); hand.removeSpent(game);
     view.play(events, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll(); greetNewBeat() });
   }
 
   $('#end').onclick = () => act(() => game.endBeat());
   $('#shoot').onclick = () => act(() => game.shoot());
   $('#help').onclick = replayTutorial;
+  /* Mid-animation it is only remembered: the redraw at the end picks it up. */
+  watchActionButtons(action => { pointedAction = action; if (!busy) renderReadouts() });
 
+  /* Drawn before the opening animation, so the court has its final size from the start. */
+  const opening = game.start();
   renderAll();
-  act(() => game.start());
+  act(() => opening);
 }

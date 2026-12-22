@@ -3,7 +3,7 @@ import { T } from '../engine/rules.ts';
 import type { Forecast, Game, Possession } from '../engine/game.ts';
 import { $ } from './dom.ts';
 import { IC } from './icons.ts';
-import { possessionInPlay } from './preview.ts';
+import { possessionInPlay, previewEndBeat, previewShoot } from './preview.ts';
 
 const outOfMoves = (game: Game, p: Possession) => p.energy === 0 || !p.hand.some((_, i) => game.canPlay(i).ok);
 const shotOutcome = (f: Forecast) => f.steal ? 'He steals it first' : f.futile ? 'A ' + f.pts + ' is not enough to win' : f.pct + '% for ' + f.pts;
@@ -19,4 +19,21 @@ export function renderActionButtons(game: Game): void {
   end.disabled = last; end.classList.toggle('nudge', !last && outOfMoves(game, p));
   shoot.disabled = false; shoot.classList.toggle('risk', f.steal || f.futile);
   label(last ? 'Last beat: shoot' : 'Next: beat ' + (p.beat + 1), shotOutcome(f));
+}
+
+/* What each button would do, by the button's id. */
+const ACTION_PREVIEWS = { end: previewEndBeat, shoot: previewShoot };
+export type Action = keyof typeof ACTION_PREVIEWS;
+export const previewAction = (game: Game, action: Action) => ACTION_PREVIEWS[action](game);
+
+/* Tells of the button under the mouse or holding keyboard focus, and null once there is none.
+   Touch is left out: a tap acts at once, so there is nothing to preview. */
+export function watchActionButtons(onPoint: (action: Action | null) => void): void {
+  for (const action of Object.keys(ACTION_PREVIEWS) as Action[]) {
+    const button = $('#' + action);
+    button.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') onPoint(action) });
+    button.addEventListener('pointerleave', () => onPoint(null));
+    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) onPoint(action) });
+    button.addEventListener('blur', () => onPoint(null));
+  }
 }

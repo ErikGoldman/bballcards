@@ -8,7 +8,7 @@ const OPACITY = .62;
 const DRIVE_PAST = .55;
 /* smaller differences than this are the same place */
 const NOTICEABLE = .02;
-const ARROW = { color: 0xffd21f, width: .2, head: .6, headLength: .55, clearance: .55, beside: 1.2 };
+const ARROW = { color: 0x2ee6d6, width: .2, head: .6, headLength: .55, clearance: .55, beside: 1.2 };
 
 const differs = (a: Pose, b: Pose, keys: (keyof Pose)[]) => keys.some(k => Math.abs(a[k] - b[k]) > NOTICEABLE);
 

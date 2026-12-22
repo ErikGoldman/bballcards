@@ -4,7 +4,6 @@ import type { Game } from '../engine/game.ts';
 import { defenderPortrait } from './art.ts';
 import { $, esc } from './dom.ts';
 import { IC } from './icons.ts';
-import { possessionInPlay } from './preview.ts';
 
 const stat = (label: string, value: string) => '<span class="stat"><small>' + label + '</small><b>' + value + '</b></span>';
 
@@ -15,8 +14,9 @@ export function renderScore(game: Game): void {
 }
 
 export function renderBeats(game: Game, onRuleTap: () => void): void {
-  const el = $('#beats'), p = possessionInPlay(game);
-  if (!p) { el.innerHTML = ''; return }
+  /* Left up after a possession ends, so the court keeps its size. */
+  const el = $('#beats'), p = game.state.p;
+  if (!p) return;
   const look = p.look;
   let h = '<ol class="steps" aria-label="Beat ' + p.beat + ' of ' + T.beats + '">';
   for (let i = 1; i <= T.beats; i++) {
