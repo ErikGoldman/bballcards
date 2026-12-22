@@ -31,20 +31,16 @@ function costBadge(printed: number, live: Live | null) {
   return '<span class="cost' + (up ? ' rd' : cost ? '' : ' free') + '" title="Energy cost">' + IC.mom + (up ? overruled(String(cost - up), String(cost)) : cost) + '</span>';
 }
 
-/* footer is HTML */
-export function cardFace(id: CardId, footer: string, live: Live | null): string {
+export function cardFace(id: CardId, live: Live | null): string {
   const c = CARDS[id];
   return cardArt(id) + costBadge(c.cost, live) +
-    '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id, live) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + footer + '</span></span>';
+    '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id, live) + '</span><p>' + esc(c.text) + '</p></span>';
 }
 
 /* A card to look at, outside the hand: its printed cost, nothing live, not playable. */
-const exampleCard = (id: CardId) => '<span class="card example" role="img" aria-label="' + esc(CARDS[id].name + '. ' + CARDS[id].text) + '">' + cardFace(id, '', null) + '</span>';
+const exampleCard = (id: CardId) => '<span class="card example" role="img" aria-label="' + esc(CARDS[id].name + '. ' + CARDS[id].text) + '">' + cardFace(id, null) + '</span>';
 export const exampleCards = (...ids: CardId[]) => '<div class="tut-cards">' + ids.map(exampleCard).join('') + '</div>';
 
-const inWords = (preview: CardPreview, leftOut: Change['kind'][]) =>
-  preview.changes.filter(c => !leftOut.includes(c.kind)).map(c => c.text).join(', ') || 'nothing';
-/* What the card would do right now, in words. The cost is left out: the card already shows it. */
-export const nowLine = (preview: CardPreview) => inWords(preview, ['energy']);
-/* For the card itself, which has no room on a phone for what the shot meter previews anyway. */
-export const shortNowLine = (preview: CardPreview) => inWords(preview, ['energy', 'max', 'shot']);
+const LEFT_OUT: Change['kind'][] = ['energy', 'max', 'shot'];
+/* What the card would do right now, in words. The cost is on the card already, and the shot is on the court and the meter. */
+export const nowLine = (preview: CardPreview) => preview.changes.filter(c => !LEFT_OUT.includes(c.kind)).map(c => c.text).join(', ') || 'nothing';

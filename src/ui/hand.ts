@@ -2,12 +2,12 @@
    It reports which card is highlighted, held, played or refused, and is told what is in the hand. */
 import { CARDS, type CardId } from '../engine/rules.ts';
 import type { Game } from '../engine/game.ts';
-import { cardFace, shortNowLine } from './cardFace.ts';
+import { cardFace, nowLine } from './cardFace.ts';
 import { cardIndexAt, listenForCards } from './cardInput.ts';
-import { esc } from './dom.ts';
 import { fanOut, REST_SCALE, type CardPose } from './fan.ts';
 import { placesBefore, type HeldCards } from './handChange.ts';
 import { RESTING, type Hold, type PickUp } from './pickUp.ts';
+import type { Box } from './popupPlace.ts';
 import { possessionInPlay, previewCard } from './preview.ts';
 
 export interface HandHooks {
@@ -15,7 +15,7 @@ export interface HandHooks {
   ready(): boolean;
   playable(i: number): boolean;
   onPlay(i: number): void;
-  /* The player tried to pick up a card they cannot play. */
+  /* The player tried to pick up a card they cannot play. The card itself has already shaken its head. */
   onRefused(i: number): void;
   /* the card to preview: held, under the mouse, focused, or refused by touch; -1 for none */
   onHighlight(i: number): void;
@@ -26,18 +26,19 @@ export interface Hand {
   render(game: Game): void;
   /* Takes away the cards that have left the hand, at once. The next render deals the new ones. */
   removeSpent(game: Game): void;
+  /* Where a card stands on screen when raised, whether or not it is there yet. */
+  raisedBox(i: number): Box;
 }
 
-/* slot > hit area + stand > card + anything attached to it. The hit area keeps the card's place in the fan
-   while the stand carries the card up, and attachments ride on the stand so the card does not clip them. */
-interface HeldCard { id: CardId; slot: HTMLElement; hit: HTMLElement; stand: HTMLElement; card: HTMLButtonElement; extras: HTMLElement }
+/* slot > hit area + stand > card. The hit area keeps the card's place in the fan while the stand carries the card up. */
+interface HeldCard { id: CardId; slot: HTMLElement; hit: HTMLElement; stand: HTMLElement; card: HTMLButtonElement }
 
 function buildCard(id: CardId): HeldCard {
   const slot = document.createElement('div');
   slot.className = 'slot';
-  slot.innerHTML = '<div class="hit"></div><div class="stand"><button class="card"></button><div class="extras"></div></div>';
+  slot.innerHTML = '<div class="hit"></div><div class="stand"><button class="card"></button></div>';
   const part = <E extends HTMLElement>(selector: string) => slot.querySelector<E>(selector)!;
-  return { id, slot, hit: part('.hit'), stand: part('.stand'), card: part<HTMLButtonElement>('.card'), extras: part('.extras') };
+  return { id, slot, hit: part('.hit'), stand: part('.stand'), card: part<HTMLButtonElement>('.card') };
 }
 
 /* Leaves an element alone when nothing changed, so an entrance animation inside does not start over. */
@@ -48,16 +49,15 @@ const setPose = (el: HTMLElement, pose: CardPose, scale: number) => {
 };
 
 function printCard({ id, card }: HeldCard, game: Game, i: number) {
-  const check = game.canPlay(i), preview = previewCard(game, i), nowLine = preview && shortNowLine(preview);
-  const footer = !check.ok ? '<span class="why' + (check.byLook ? ' rd' : '') + '">' + esc(check.reason) + '</span>'
-    : nowLine ? '<span class="now">Now: <b>' + nowLine + '</b></span>' : '';
-  card.dataset.i = String(i);
+  const check = game.canPlay(i), preview = previewCard(game, i);
+  const outcome = check.ok ? ['Now: ' + nowLine(preview!), ...preview!.warnings] : ['Cannot be played: ' + check.reason];
   card.classList.toggle('off', !check.ok);
   card.setAttribute('aria-disabled', String(!check.ok));
-  card.setAttribute('aria-label', CARDS[id].name + '. ' + CARDS[id].text + ' ' + (check.ok ? 'Now: ' + nowLine : 'Cannot be played: ' + check.reason) + '.');
-  setHTML(card, cardFace(id, footer, { effect: game.effectOf(id), check }));
+  card.setAttribute('aria-label', CARDS[id].name + '. ' + CARDS[id].text + ' ' + outcome.join('. ') + '.');
+  setHTML(card, cardFace(id, { effect: game.effectOf(id), check }));
 }
 
+const SHAKE = { frames: [0, -9, 8, -6, 4, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), duration: 320 };
 const DEAL = { duration: 320, stagger: 55 }, LEAVE = 260;
 
 export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: boolean, hooks: HandHooks): Hand {
@@ -76,10 +76,19 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
   }
   function showHighlight() { layOut(); hooks.onHighlight(highlighted()) }
 
+  function fanWith(raised: number) {
+    const { offsetWidth: cardWidth, offsetHeight: cardHeight } = cards[0].stand;
+    return fanOut(cards.length, raised, { width: el.clientWidth, cardWidth, cardHeight });
+  }
+  /* Worked out rather than measured, since the card may still be on its way up, or carried off. */
+  function raisedBox(i: number): Box {
+    const { shown } = fanWith(i)[i], { offsetTop, offsetWidth: width, offsetHeight: height } = cards[i].stand, hand = el.getBoundingClientRect();
+    return { left: hand.left + hand.width / 2 + shown.x - width / 2, top: hand.top + offsetTop + shown.y, width, height };
+  }
   function layOut() {
     if (!cards.length) return;
-    const raised = isAway(hold()) ? -1 : highlighted(), { offsetWidth: cardWidth, offsetHeight: cardHeight } = cards[0].stand;
-    fanOut(cards.length, raised, { width: el.clientWidth, cardWidth, cardHeight }).forEach((place, i) => {
+    const raised = isAway(hold()) ? -1 : highlighted();
+    fanWith(raised).forEach((place, i) => {
       const { slot, hit, stand } = cards[i];
       slot.classList.toggle('raised', i === raised);
       slot.style.zIndex = String(i === raised ? cards.length : i);
@@ -105,6 +114,9 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
   /* Playing a card from the keyboard should not lose the player's place in the hand. */
   function focusNear(place: number) { cards[Math.min(place, cards.length - 1)]?.card.focus({ preventScroll: true }) }
 
+  /* As soon as the cards change, or focus and the pointer would find a card by the place it used to have. */
+  function numberCards() { cards.forEach(({ card }, i) => { card.dataset.i = String(i) }) }
+
   /* Brings the cards on screen in line with the hand. Returns the drawn cards still missing from it. */
   function removeSpent(game: Game): CardId[] {
     const p = possessionInPlay(game);
@@ -112,6 +124,7 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
     const kept = placesBefore(shown, now, played && played.i).filter(place => place !== null);
     cards.forEach((held, i) => { if (!kept.includes(i)) leave(held, played?.i === i, played?.i === i && isAway(played)) });
     cards = kept.map(place => cards[place]);
+    numberCards();
     shown = { ...now, ids: now.ids.slice(0, cards.length) };
     played = null;
     return now.ids.slice(cards.length);
@@ -135,15 +148,20 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
       hooks.onHold(hold()); showHighlight();
     },
     onPlay(how) { played = how; hooks.onPlay(how.i) },
-    onRefuse: hooks.onRefused,
+    onRefuse(i) {
+      if (!reducedMotion) cards[i].card.animate(SHAKE.frames, SHAKE.duration);
+      hooks.onRefused(i);
+    },
   });
   new ResizeObserver(layOut).observe(el);
 
   return {
+    raisedBox,
     render(game) {
       const drawn = removeSpent(game).map(buildCard);
       drawn.forEach(deal);
       cards.push(...drawn);
+      numberCards();
       shown = { ...shown, ids: cards.map(c => c.id) };
       cards.forEach((held, i) => printCard(held, game, i));
       layOut();

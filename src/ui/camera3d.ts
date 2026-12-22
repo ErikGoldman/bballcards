@@ -2,6 +2,7 @@
    and following the player from zone to zone. */
 import * as THREE from 'three';
 import type { Pose } from './pose.ts';
+import { FEET_Y } from './stageArea.ts';
 
 /* How far round from straight behind the player. The hoop is up and to the right. */
 export const CAMERA_AZIMUTH = 46 * Math.PI / 180;
@@ -9,8 +10,6 @@ const ELEVATION = 15 * Math.PI / 180, LENS = 30;
 const TO_CAMERA = new THREE.Vector3(Math.sin(CAMERA_AZIMUTH) * Math.cos(ELEVATION), Math.sin(ELEVATION), Math.cos(CAMERA_AZIMUTH) * Math.cos(ELEVATION));
 /* A metre at the players takes this share of the stage's height, or of its free width where that is less. */
 const METRE_OF_HEIGHT = .235, METRE_OF_WIDTH = .125;
-/* Where the players' feet go in the free part of the stage: low, to leave room for labels over their heads. */
-const FEET_Y = .85;
 /* Across, they start left and end up right as they work towards the hoop, so there is room for the zones they can still move to. */
 const FEET_X = { base: .64, perMetreOut: -.035 };
 /* Between the two of them, a little closer to the player */

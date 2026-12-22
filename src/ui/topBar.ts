@@ -13,7 +13,7 @@ export function renderScore(game: Game): void {
   $('#def').innerHTML = '<span class="vs"><small>VS</small> ' + esc(DEF.name) + '</span>' + defenderPortrait();
 }
 
-export function renderBeats(game: Game, onRuleTap: () => void): void {
+export function renderBeats(game: Game, onRuleTap: (rule: HTMLElement) => void): void {
   /* Left up after a possession ends, so the court keeps its size. */
   const el = $('#beats'), p = game.state.p;
   if (!p) return;
@@ -24,5 +24,6 @@ export function renderBeats(game: Game, onRuleTap: () => void): void {
     h += '<li class="' + cls + '"><span class="n">' + i + '</span><span class="bl">Beat ' + i + ':</span><b>' + name + '</b></li>';
   }
   el.innerHTML = h + '</ol><button class="rule" aria-label="This beat: ' + esc(look.rule) + '">' + IC.eye + '<b>' + esc(look.name) + '</b><span>' + esc(look.rule) + '</span></button>';
-  el.querySelector<HTMLElement>('.rule')!.onclick = onRuleTap;
+  const rule = el.querySelector<HTMLElement>('.rule')!;
+  rule.onclick = () => onRuleTap(rule);
 }
