@@ -3,9 +3,10 @@
 import { $ } from './dom.ts';
 import { createLesson, type Lesson } from './lesson.ts';
 import type { Session } from './session.ts';
-import type { ObserveTutorial, TutorialObserver, TutorialOpener } from './tutorialObserver.ts';
+import type { ObserveTutorial, TutorialObserver, TutorialOpener, TutorialOutcome } from './tutorialObserver.ts';
 
-const SEEN_KEY = 'isoNight.tutorialSeen';
+/* Not isoNight.tutorialSeen, which marks players who saw the tour this lesson replaced: they get the lesson once too. */
+const SEEN_KEY = 'isoNight.lessonSeen';
 
 /* localStorage throws in some sandboxed frames; there the tutorial simply runs on every visit. */
 export function tutorialSeen(): boolean {
@@ -36,16 +37,18 @@ export function createTutorial(observe: ObserveTutorial, hooks: TutorialHooks): 
   const app = $('#app'), coach = $('#coach');
   let run: Run | null = null;
 
-  const isLast = ({ lesson }: Run) => lesson.at === lesson.steps.length - 1;
+  const onLastStep = ({ lesson, shown }: Run) => shown === lesson.steps.length - 1;
+  function reportEnd({ observer }: Run, outcome: TutorialOutcome) { markTutorialSeen(); observer.onEnd(outcome) }
   function leave() {
     run = null;
     coach.hidden = true; app.classList.remove('coaching'); delete app.dataset.about;
     hooks.onLeave();
   }
-  function skip({ observer }: Run) { markTutorialSeen(); observer.onEnd('skipped'); leave() }
+  /* On the last step the run has already been reported as finished. */
+  function skip(current: Run) { if (!onLastStep(current)) reportEnd(current, 'skipped'); leave() }
   /* The button goes away with its step, so from the keyboard the player is taken to what comes next. */
   function readOn(current: Run, fromKeyboard: boolean) {
-    if (isLast(current)) { leave(); return }
+    if (onLastStep(current)) { leave(); return }
     current.lesson.readOn(); hooks.onReadOn();
     if (fromKeyboard) $('.slot.wanted .card').focus();
   }
@@ -53,11 +56,11 @@ export function createTutorial(observe: ObserveTutorial, hooks: TutorialHooks): 
     const step = current.lesson.steps[current.lesson.at];
     coach.innerHTML = '<h2>' + step.title + '</h2><p>' + step.body + '</p>' +
       ('button' in step ? '<button class="big go coach-on">' + step.button + '</button>' : '') +
-      (isLast(current) ? '' : '<button class="coach-skip">Skip<span> tutorial</span></button>');
+      '<button class="coach-skip">Skip<span> tutorial</span></button>';
     app.dataset.about = step.about.join(' ');
-    const on = coach.querySelector<HTMLElement>('.coach-on'), skipButton = coach.querySelector<HTMLElement>('.coach-skip');
+    const on = coach.querySelector<HTMLElement>('.coach-on');
     if (on) { on.onclick = e => readOn(current, e.detail === 0); on.focus({ preventScroll: true }) }
-    if (skipButton) skipButton.onclick = () => skip(current);
+    coach.querySelector<HTMLElement>('.coach-skip')!.onclick = () => skip(current);
   }
 
   return {
@@ -75,7 +78,7 @@ export function createTutorial(observe: ObserveTutorial, hooks: TutorialHooks): 
       speak(run);
       run.observer.onStep(run.shown);
       /* Scoring is the end of the lesson, whether or not the player stays to press the last button. */
-      if (isLast(run)) { markTutorialSeen(); run.observer.onEnd('finished') }
+      if (onLastStep(run)) reportEnd(run, 'finished');
     },
   };
 }
