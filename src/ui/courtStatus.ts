@@ -14,7 +14,8 @@ export interface CourtStatusParts {
   /* holds the Energy tile */
   energy: HTMLElement;
   reducedMotion: boolean;
-  onTip(topic: TipTopic): void;
+  /* anchor is what was tapped */
+  onTip(topic: TipTopic, anchor: HTMLElement): void;
 }
 
 export interface CourtStatus {
@@ -27,11 +28,11 @@ interface Stat { root: HTMLButtonElement; note: HTMLElement; value: HTMLElement;
 /* next is the previewed value, if it would change; good says whether that is what the player wants */
 interface StatView { value: string; of?: string; next?: string; good?: boolean; note: string; state?: string; aria: string }
 
-function buildStat(key: StatKey, cls: string, icon: string, name: string, onTap: () => void): Stat {
+function buildStat(key: StatKey, cls: string, icon: string, name: string, onTap: (root: HTMLElement) => void): Stat {
   const root = document.createElement('button');
   root.className = 'stat-box ' + cls + ' ' + key;
   root.innerHTML = icon + '<span class="sn">' + name + '</span><span class="so"></span><span class="sv"><b></b><u></u></span>';
-  root.onclick = onTap;
+  root.onclick = () => onTap(root);
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   return { root, note: part('.so'), value: part('b'), after: part('u') };
 }
@@ -93,7 +94,7 @@ function floatsOver(whose: keyof PlayerLabels, changes: Change[]) {
 
 export function createCourtStatus({ labels, energy, reducedMotion, onTip }: CourtStatusParts): CourtStatus {
   /* Built once and only refilled, so an animation survives a hover. */
-  const stat = (host: HTMLElement, key: StatKey, cls: string, icon: string, name: string) => { const s = buildStat(key, cls, icon, name, () => onTip(key)); host.append(s.root); return s };
+  const stat = (host: HTMLElement, key: StatKey, cls: string, icon: string, name: string) => { const s = buildStat(key, cls, icon, name, root => onTip(key, root)); host.append(s.root); return s };
   function floats(host: HTMLElement) { const el = document.createElement('div'); el.className = 'floats'; el.setAttribute('aria-hidden', 'true'); host.append(el); return el }
   const float = { me: floats(labels.me), him: floats(labels.him) };
   const stats = {

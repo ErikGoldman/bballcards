@@ -6,7 +6,7 @@ import { IC } from './icons.ts';
 import { possessionInPlay, previewEndBeat, previewShoot } from './preview.ts';
 
 const outOfMoves = (game: Game, p: Possession) => p.energy === 0 || !p.hand.some((_, i) => game.canPlay(i).ok);
-const shotOutcome = (f: Forecast) => f.steal ? 'He steals it first' : f.futile ? 'A ' + f.pts + ' is not enough to win' : f.pct + '% for ' + f.pts;
+const shotOutcome = (f: Forecast) => f.steal ? 'He steals it first' : f.futile ? 'A ' + f.pts + ' cannot win it' : f.pct + '% for ' + f.pts;
 
 export function renderActionButtons(game: Game): void {
   const end = $<HTMLButtonElement>('#end'), shoot = $<HTMLButtonElement>('#shoot'), p = possessionInPlay(game);

@@ -24,7 +24,7 @@
   --look:22px;--rule:16px;
   --stat-v:25px;--stat-l:10.5px;--strip-v:15px;--float-v:13px;--label-w:162px;
   --card-w:136px;--card-h:200px;--card-name:20px;--token:16px;
-  --energy-w:58px;--energy-v:36px;
+  --hand-room:26px;--energy-w:58px;--energy-v:36px;
   /* the shot percentage on the meter; the maximum under the bar is sized from it */
   --fig:28px;
 }
@@ -36,12 +36,11 @@ body{background:var(--bg);color:var(--ink);font:var(--text)/1.4 var(--font);over
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;background:none;border:0;padding:0}
 button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .ic{width:1.3em;height:1.3em;flex:none;vertical-align:-.28em}
-.warn{color:var(--press);font-weight:700}
 .due{color:var(--due);font-weight:700}
 
 /* Slanted panels: the shape lives on ::before so the content stays upright. Each sets --edge, --fill and --halo. */
-.stat-box,.rule,.big,#log,#info{position:relative;isolation:isolate}
-.stat-box::before,.rule::before,.big::before,#log::before,#info::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(var(--skew));border:2px solid var(--edge,var(--line));border-radius:5px;background:var(--fill,var(--panel-a));box-shadow:var(--halo,none);transition:border-color .15s,box-shadow .15s}
+.stat-box,.rule,.big,#log{position:relative;isolation:isolate}
+.stat-box::before,.rule::before,.big::before,#log::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(var(--skew));border:2px solid var(--edge,var(--line));border-radius:5px;background:var(--fill,var(--panel-a));box-shadow:var(--halo,none);transition:border-color .15s,box-shadow .15s}
 
 /* ========== App grid: phone first, one column ========== */
 #app{height:100%;margin:0 auto;display:grid;position:relative;overflow:hidden;
@@ -49,8 +48,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   grid-template-rows:auto auto minmax(0,1fr) auto auto;
   grid-template-areas:"top top" "beats beats" "stage stage" "side side" "energy hand"}
 #top{grid-area:top}#beats{grid-area:beats}#stage{grid-area:stage}#side{grid-area:side}#energy{grid-area:energy}#hand{grid-area:hand}
-/* The log rides on the court at every size, and so does the info line on phones. */
-#log,#info{grid-area:stage}
+/* The log rides on the court at every size. */
+#log{grid-area:stage}
 
 /* ========== Top bar ========== */
 #top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:6px var(--pad);background:linear-gradient(90deg,#1c1029,var(--bg-2) 40%,#250f30);border-bottom:2px solid var(--brand-deep)}
@@ -163,16 +162,12 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #energy .sv{flex-direction:column;align-items:center;gap:2px;font-size:var(--energy-v)}
 #energy .sv u{display:grid;align-items:center;height:1em}
 
-/* ========== Log and info lines ========== */
+/* ========== The last event ========== */
 /* Under the players' feet, where nothing else is. */
 #log{position:relative;z-index:1;align-self:end;justify-self:center;max-width:calc(100% - 2 * var(--pad));margin-bottom:4px;padding:2px 14px;--edge:#c13cff99;--fill:#0b0910d9;font-size:12.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #log:empty{display:none}
-/* They lie over the court but are only for reading, so a card can be played through them. */
-#log,#info{pointer-events:none}
-/* On phones the info line floats over the bottom of the court while a card is highlighted. */
-#info{z-index:1;align-self:end;margin:0 var(--pad) 8px;padding:6px 14px;--edge:#ffd21f99;--fill:#0b0910e6;font-size:var(--text);line-height:1.3;color:var(--mute)}
-#info:empty{display:none}
-#info b{color:var(--ink)}
+/* It lies over the court but is only for reading, so a card can be played through it. */
+#log{pointer-events:none}
 
 /* ========== Side: shot meter with the decision to shoot or go on right under it ========== */
 #side{display:flex;flex-direction:column;gap:8px;padding:8px var(--pad) 0}
@@ -220,6 +215,27 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .bp-steps::before{content:"";position:absolute;top:0;bottom:0;left:0;width:var(--step);border-radius:999px;background:var(--act);translate:calc(var(--at) * var(--step));transition:translate .35s cubic-bezier(.3,0,.2,1)}
 @keyframes beat-pop-in{from{scale:.6;opacity:0}}
 
+/* ========== Popup: a note over a card, or a tip beside the stat that was tapped ========== */
+#popup{position:fixed;z-index:4;width:max-content;max-width:min(380px,calc(100vw - 12px));pointer-events:none}
+#popup[hidden]{display:none}
+.pn{padding:6px 12px;border:2px solid var(--act);border-radius:7px;background:#0b0910f2;box-shadow:0 6px 20px #000b;font-size:14px;line-height:1.3;color:var(--mute)}
+.pn p{margin:0}.pn b{color:var(--ink)}
+.pn .pn-text{color:#d7cde6}
+.pn-warn{color:var(--due);font-weight:600}
+.pn-why{color:#ff8aa0;font-weight:700}
+.pn-why.rd{color:var(--read)}
+#popup.stressed .pn{border-color:var(--press);box-shadow:0 0 0 2px var(--press),0 0 22px #ff4766aa}
+#popup.stressed .pn-why{padding:2px 6px;border-radius:4px;background:var(--press);color:#fff}
+#popup.stressed .pn-why.rd{background:var(--read);color:#240028}
+#popup::after{content:"";position:absolute;width:11px;height:11px;border:solid var(--act);border-width:0 2px 2px 0;background:#0b0910}
+#popup.stressed::after{border-color:var(--press);background:var(--press)}
+#popup[data-side=above]::after{left:var(--pointer);bottom:-5px;translate:-50% 0;rotate:45deg}
+#popup[data-side=below]::after{left:var(--pointer);top:-5px;translate:-50% 0;rotate:225deg}
+#popup[data-side=left]::after{top:var(--pointer);right:-5px;translate:0 -50%;rotate:-45deg}
+#popup[data-side=right]::after{top:var(--pointer);left:-5px;translate:0 -50%;rotate:135deg}
+/* read out, never seen */
+#announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
 /* ========== Tutorial: a spotlight on one element and a box beside it ========== */
 .tut{position:fixed;inset:0;z-index:30}
 /* The dimming is the spotlight's own shadow, so the lit element shows through undimmed. */
@@ -237,7 +253,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tut-cards{align-items:flex-start}
 @media (max-width:719px){.tut-body p{font-size:15px}}
 @media (min-width:720px){.card.example{--card-w:190px}.card.example .art{flex-basis:72px}}
-.card.example p{display:block}.card.example .ft{display:none}
+.card.example p{display:block}
 .tut-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tut-skip{min-height:44px;padding:0 6px;font-size:14px;color:var(--mute);text-decoration:underline}
 .tut-next{min-width:120px;min-height:48px}
@@ -260,7 +276,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 /* ========== Hand and cards ========== */
 /* The cards are placed by fan.ts from the bottom centre, so they take no room of their own. The hand's height is fixed:
    following the cards, an empty hand would give its space to the court, which resizes the 3D view and reads as a zoom. */
-#hand{position:relative;z-index:2;height:calc(var(--card-h) + 26px + env(safe-area-inset-bottom,0px));margin:0 var(--pad);user-select:none;-webkit-user-select:none}
+#hand{position:relative;z-index:2;height:calc(var(--card-h) + var(--hand-room) + env(safe-area-inset-bottom,0px));margin:0 var(--pad);user-select:none;-webkit-user-select:none}
 /* The card gives up art height to the text, so every card is the same size. */
 .card{flex:0 0 var(--card-w);height:var(--card-h);position:relative;display:flex;flex-direction:column;overflow:hidden;text-align:left;
   border:2px solid var(--card-edge,#4a3b60);border-radius:8px;background:linear-gradient(#1d1729,#120e19);transition:transform .15s,border-color .15s,box-shadow .15s}
@@ -278,10 +294,6 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .card h3{margin:-.65em 0 0;padding:0 8px;position:relative;font:400 var(--card-name)/1 var(--disp);letter-spacing:.6px;text-transform:uppercase;color:#fff;text-shadow:2px 2px 0 #000,0 0 8px #000}
 .card .body{display:flex;flex-direction:column;gap:5px;padding:6px 8px 7px}
 .card p{display:none;margin:0;font-size:13px;line-height:1.3;color:#d7cde6}
-.card .ft{display:flex;font-size:12.5px;line-height:1.2;color:var(--mute);min-height:1.2em}
-.card .ft .why{color:#ff8aa0;font-style:italic}
-.card .ft .why.rd{color:var(--read);font-style:normal;font-weight:700}
-.card .ft .now b{color:var(--ink)}
 /* Dimmed rather than see-through, since cards overlap. */
 .card.off{filter:brightness(.55) saturate(.35)}
 /* A card in the hand: its slot is only a layer of the pile, and holds the hit area and the stand with the card on it. */
@@ -291,7 +303,6 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .stand{transition:transform .18s cubic-bezier(.2,.8,.3,1)}
 .stand .card{width:100%;box-shadow:0 0 0 1px #0b0910,-6px 4px 14px #000a}
 .slot.leaving *{pointer-events:none}
-.card.carried{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88}
 /* effect tokens */
 .fx{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .fxl{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
@@ -346,8 +357,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .slot.raised .card.off{--card-edge:var(--press);box-shadow:0 0 14px #ff476666,0 14px 28px #000c;filter:brightness(.85) saturate(.5)}
 #hand .card.held:not(.away){--card-edge:#fff3a8;box-shadow:0 0 0 3px var(--act),0 0 30px var(--act),0 14px 28px #000c}
 #hand .card.away{opacity:.25;box-shadow:none}
-.card.carried{position:fixed;left:0;top:0;z-index:10;margin:0;pointer-events:none;rotate:-3deg}
-.card.carried.armed{--card-edge:#fff3a8;box-shadow:0 0 0 3px var(--act),0 0 30px var(--act),0 18px 40px #000c;rotate:0deg}
+.carried{position:fixed;left:0;top:0;z-index:10;pointer-events:none}
+.carried .card{--card-edge:var(--act);width:100%;margin:0;box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88;rotate:-3deg;transform-origin:50% 100%;transition:scale .15s,translate .15s,rotate .15s,opacity .15s}
+/* Over the court it gets out of the way of what it previews: small, see-through and just above the pointer,
+   down to what it is recognised by. */
+.carried.armed .card{--card-edge:#fff3a8;box-shadow:0 0 0 5px var(--act),0 0 40px var(--act);rotate:0deg;scale:.42;translate:var(--to-grip);margin-top:-8px;opacity:.85}
+.carried.armed .body{display:none}
+.carried.armed h3{margin-top:-1.2em;padding-bottom:10px;font-size:calc(var(--card-name) * 1.5);text-align:center}
+.carried.armed .cost{font-size:calc(var(--card-name) * 1.7)}
 #app.carrying,#app.carrying *{cursor:grabbing}
 
 /* ========== Phone fine-tuning ========== */
@@ -362,9 +379,9 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   .slot:not(.raised) h3{position:absolute;left:5px;top:36px;bottom:4px;margin:0;padding:0;writing-mode:vertical-rl;font-size:18px;white-space:nowrap}
   .slot:not(.raised) .body,.slot:not(.raised) .cost s{display:none}
   .slot:not(.raised) .art{clip-path:none;padding-left:24px}
-  #info{font-size:14px}
-  /* The court is short here, so while a card is being read its text replaces the last event. */
-  #app:has(#info:not(:empty)) #log{display:none}
+  /* Small and right at the bottom, in place of the last event, to stay off the players' legs. */
+  #app.holding #stage::after{bottom:3px;padding:2px 14px;font-size:17px}
+  #app.holding #log{visibility:hidden}
 }
 
 /* Short phones: every other row gives up height so the court keeps a usable share. */
@@ -389,9 +406,9 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 /* ========== Roomy (720px+): the court is the stage and the readouts sit on it ========== */
 @media (min-width:720px){
   :root{--pad:18px;--text:16px;--headline:48px;--look:26px;--rule:15px;--stat-v:36px;--stat-l:12px;--strip-v:20px;--float-v:17px;--label-w:204px;--energy-v:50px;
-    --card-w:146px;--card-h:214px;--card-name:22px;--token:17px;--tip:16px;--side-w:min(300px,38%);--energy-w:96px;--fig:26px}
-  #app{max-width:1800px;grid-template-rows:auto auto minmax(0,1fr) auto auto;
-    grid-template-areas:"top top" "beats beats" "stage stage" "info info" "energy hand"}
+    --card-w:146px;--card-h:214px;--hand-room:64px;--card-name:22px;--token:17px;--tip:16px;--side-w:min(300px,38%);--energy-w:96px;--fig:26px}
+  #app{max-width:1800px;grid-template-rows:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"top top" "beats beats" "stage stage" "energy hand"}
   #side{grid-area:stage;position:relative;z-index:1}
   #top{grid-template-columns:1fr auto 1fr auto;gap:18px;padding:6px var(--pad)}
   .brand{display:block}
@@ -411,8 +428,11 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   .big{min-height:60px;font-size:24px}
   #shoot{font-size:36px;min-height:72px}
   #log{justify-self:start;margin:0 0 10px var(--pad);padding:4px 16px;font-size:15px}
-  #info{grid-area:info;align-self:auto;margin:0;padding:8px var(--pad) 0;min-height:calc(2 * 1.3em + 8px);--edge:transparent;--fill:transparent}
-  #info:empty{display:block}
+  /* Wide and low, to fit between the players' feet and the raised card. */
+  #popup{max-width:min(640px,calc(100vw - 12px))}
+  .pn{font-size:15px}.pn p{display:inline;margin-right:.5em}
+  /* Under Shoot, since a card's popup takes the middle of the court's lower edge. */
+  #app.holding #stage::after{left:auto;right:calc(var(--pad) + var(--side-w) / 2);bottom:64px;translate:50% 0}
   /* As wide a margin as Energy takes on the other side, so the hand is centred under the court. */
   #hand{margin-right:calc(var(--energy-w) + 2 * var(--pad))}
   .card .body{padding:7px 10px 9px}
@@ -424,12 +444,12 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 /* ========== Desktop (1000px+) ========== */
 @media (min-width:1000px){
   :root{--pad:24px;--headline:52px;--look:30px;--rule:18px;--stat-v:40px;--stat-l:13px;--strip-v:21px;--float-v:19px;--label-w:232px;--energy-v:54px;--side-w:min(400px,36%);--energy-w:116px;--fig:34px;
-    --card-w:178px;--card-h:226px;--card-name:24px;--token:18px}
+    --card-w:178px;--card-h:226px;--hand-room:26px;--card-name:24px;--token:18px}
   .steps .bl{display:inline}
   .steps li:not(.now) .bl{display:none}
   .vs{display:block}
-  .card p{display:block}
-  #info{min-height:calc(1.3em + 8px)}
+  /* The card has room for its own text, so the popup need not repeat it, nor the hand leave room for it. */
+  .card p{display:block}.pn .pn-text{display:none}
 }
 @media (min-width:1250px){:root{--fig:40px;--card-w:206px;--card-h:252px;--headline:56px;--look:32px;--rule:22px;--side-w:min(420px,34%)}
   .rule b{display:inline}}
@@ -439,7 +459,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 
 /* Short screens: the court keeps its share by trimming the cards' art and the stats. */
 @media (min-width:720px) and (max-height:860px){:root{--card-h:220px;--energy-v:46px}}
-@media (min-width:720px) and (max-height:800px){:root{--card-h:200px;--energy-v:42px}.card p{display:none}}
+@media (min-width:720px) and (max-height:800px){:root{--card-h:200px;--energy-v:42px;--hand-room:52px}.card p{display:none}.pn .pn-text{display:inline}}
 @media (min-width:720px) and (max-height:600px){:root{--card-h:160px;--energy-v:32px;--stat-v:26px;--stat-l:11px;--strip-v:16px;--float-v:14px;--label-w:176px;--headline:32px;--look:22px;--rule:16px}}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

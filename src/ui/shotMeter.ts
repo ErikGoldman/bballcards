@@ -30,10 +30,11 @@ function shotMeter(game: Game, p: Possession, next: Readout | null) {
 }
 
 /* preview is what the highlighted card or button would do, or null */
-export function renderShotMeter(el: HTMLElement, game: Game, preview: Preview | null, onTap: () => void): void {
+export function renderShotMeter(el: HTMLElement, game: Game, preview: Preview | null, onTap: (meter: HTMLElement) => void): void {
   /* Left up after a possession ends, so the court keeps its size. */
   const p = game.state.p;
   if (!p) return;
   el.innerHTML = shotMeter(game, p, preview && preview.after);
-  el.querySelector<HTMLElement>('#shotm')!.onclick = onTap;
+  const meter = el.querySelector<HTMLElement>('#shotm')!;
+  meter.onclick = () => onTap(meter);
 }

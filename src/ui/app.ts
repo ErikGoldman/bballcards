@@ -5,12 +5,15 @@ import { previewAction, renderActionButtons, watchActionButtons, type Action } f
 import { announceBeat } from './beatReveal.ts';
 import { markCourt } from './courtTarget.ts';
 import { createCourtStatus } from './courtStatus.ts';
-import { $ } from './dom.ts';
+import { $, announce } from './dom.ts';
 import { createHand } from './hand.ts';
+import { createPopup } from './popup.ts';
+import type { Box } from './popupPlace.ts';
 import { possessionInPlay, previewCard, type Preview } from './preview.ts';
 import { createSheets } from './sheets.ts';
 import { renderShotMeter } from './shotMeter.ts';
-import { renderInfoLine, tipHTML, type InfoSubject, type TipTopic } from './tips.ts';
+import { playersArea } from './stageArea.ts';
+import { cardNoteHTML, tipHTML, type TipTopic } from './tips.ts';
 import { renderBeats, renderScore } from './topBar.ts';
 import { tourSteps } from './tour.ts';
 import { runTutorial, tutorialSeen } from './tutorial.ts';
@@ -24,11 +27,14 @@ export type PlayerAction = { t: 'play'; i: number } | { t: 'endBeat' } | { t: 's
 export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial): void {
   const reducedMotion = !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* highlighted is the card in the hand to preview, -1 for none */
-  let game = newGame(), highlighted = -1, busy = false, tip = '';
+  let game = newGame(), highlighted = -1, busy = false;
+  /* the open tip and what was tapped for it */
+  let tip: { html: string; anchor: Box } | null = null;
   /* the End beat or Shoot button being pointed at */
   let pointedAction: Action | null = null;
 
   const view = createView({ stage: $('#stage'), panel: $('#side'), reducedMotion });
+  const popup = createPopup(reducedMotion);
   const courtStatus = createCourtStatus({ labels: view.labels, energy: $('#energy'), reducedMotion, onTip: showTip });
   const sheets = createSheets(reducedMotion, {
     onNextPossession: () => act(() => game.next()),
@@ -38,31 +44,36 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     ready: () => !busy,
     playable: i => check({ t: 'play', i }).ok,
     onPlay: i => attempt({ t: 'play', i }),
-    /* The card is highlighted at this point, so its reason is already on show. */
-    onRefused: () => {},
+    /* The card is highlighted at this point, so the popup already gives the reason. */
+    onRefused: i => { const verdict = check({ t: 'play', i }); popup.stress(); if (!verdict.ok) announce(verdict.reason) },
     onHighlight: i => { if (i === highlighted) return; highlighted = i; if (!busy) renderHighlight() },
-    onHold: hold => { tip = ''; markCourt($('#app'), $('#stage'), hold) },
+    onHold: hold => markCourt($('#app'), $('#stage'), hold),
   });
 
-  function showTip(topic: TipTopic) {
+  function showTip(topic: TipTopic, anchor: HTMLElement) {
     const p = possessionInPlay(game); if (!p) return;
-    tip = tipHTML(topic, p); renderInfo();
+    tip = { html: tipHTML(topic, p), anchor: anchor.getBoundingClientRect() }; renderPopup();
+    announce($('#popup').textContent!);
+  }
+  function closeTip() { if (tip) { tip = null; renderPopup() } }
+  function renderPopup() {
+    if (highlighted >= 0 && possessionInPlay(game)) popup.show(cardNoteHTML(game, highlighted), hand.raisedBox(highlighted), [playersArea($('#stage'))]);
+    else if (tip) popup.show(tip.html, tip.anchor);
+    else popup.hide();
   }
 
-  const infoSubject = (): InfoSubject => highlighted >= 0 ? { card: highlighted } : tip ? { tip } : null;
   /* what the highlighted card or button would change, or null if nothing is highlighted or it cannot be played */
   const previewHighlighted = (): Preview | null => highlighted >= 0 ? previewCard(game, highlighted) : pointedAction && previewAction(game, pointedAction);
 
-  const drawShotMeter = (shown: Game, preview: Preview | null = null) => renderShotMeter($('#shot'), shown, preview, () => showTip('space'));
+  const drawShotMeter = (shown: Game, preview: Preview | null = null) => renderShotMeter($('#shot'), shown, preview, meter => showTip('shot', meter));
   function renderReadouts() {
     const preview = previewHighlighted();
-    renderBeats(game, () => showTip('rule')); courtStatus.render(game, preview); drawShotMeter(game, preview); view.ghost(preview && preview.pose);
+    renderBeats(game, rule => showTip('rule', rule)); courtStatus.render(game, preview); drawShotMeter(game, preview); view.ghost(preview && preview.pose);
   }
-  const renderInfo = () => renderInfoLine($('#info'), game, infoSubject());
-  function renderHighlight() { renderReadouts(); renderInfo() }
+  function renderHighlight() { renderReadouts(); renderPopup() }
   const renderLog = (text: string) => { $('#log').textContent = text };
   function renderAll() {
-    renderScore(game); renderReadouts(); hand.render(game); renderInfo(); renderActionButtons(game); renderLog(game.state.log);
+    renderScore(game); renderReadouts(); hand.render(game); renderPopup(); renderActionButtons(game); renderLog(game.state.log);
     view.rest(game.state.phase, game.snap());
     if (!busy) sheets.render(game);
   }
@@ -89,7 +100,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   function act(perform: () => GameEvent[]) {
     if (busy) return;
     const events = perform(); if (!events.length) { renderAll(); return }
-    pointedAction = null; tip = ''; busy = true; $('#app').classList.add('busy'); sheets.close(); hand.removeSpent(game);
+    pointedAction = null; tip = null; busy = true; $('#app').classList.add('busy'); sheets.close(); hand.removeSpent(game); popup.hide();
     view.play(events, e => { if (e.text) renderLog(e.text) }, () => { busy = false; $('#app').classList.remove('busy'); renderAll(); greetNewBeat() });
   }
 
@@ -103,6 +114,10 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   $('#end').onclick = () => attempt({ t: 'endBeat' });
   $('#shoot').onclick = () => attempt({ t: 'shoot' });
   $('#help').onclick = replayTutorial;
+  /* Capture, so that this comes before the tap opens another. */
+  document.addEventListener('click', closeTip, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTip() });
+  addEventListener('resize', () => { tip = null; if (!busy) renderPopup() });
   /* Mid-animation it is only remembered: the redraw at the end picks it up. */
   watchActionButtons(action => { pointedAction = action; if (!busy) renderReadouts() });
 
