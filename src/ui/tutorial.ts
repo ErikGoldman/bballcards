@@ -1,19 +1,11 @@
-/* A guided tour: each step spotlights one part of the screen and explains it in a box beside it. */
-
-import type { TutorialObserver, TutorialOutcome } from './tutorialObserver.ts';
-
-export interface TutorialStep {
-  /* what to spotlight: an element's selector, or the area itself when it is not one element */
-  target: string | (() => DOMRect);
-  title: string;
-  /* trusted HTML */
-  body: string;
-  /* Sets the screen up to show what the step describes, and returns how to put it back. */
-  stage?: () => () => void;
-}
+/* Runs the lesson: the coach who talks the player through it, in the place of the top bar, and reporting how it went.
+   The lesson itself is in lesson.ts. */
+import { $ } from './dom.ts';
+import { createLesson, type Lesson } from './lesson.ts';
+import type { Session } from './session.ts';
+import type { ObserveTutorial, TutorialObserver, TutorialOpener } from './tutorialObserver.ts';
 
 const SEEN_KEY = 'isoNight.tutorialSeen';
-const MARGIN = 8, GAP = 12, SPOT_PAD = 6;
 
 /* localStorage throws in some sandboxed frames; there the tutorial simply runs on every visit. */
 export function tutorialSeen(): boolean {
@@ -23,95 +15,67 @@ function markTutorialSeen() {
   try { localStorage.setItem(SEEN_KEY, '1') } catch { /* nothing to remember it in */ }
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-function buildOverlay(): HTMLElement {
-  const overlay = document.createElement('div');
-  overlay.className = 'tut';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-labelledby', 'tut-title');
-  overlay.innerHTML = '<div class="tut-spot"></div><div class="tut-box"><small class="tut-count"></small><h2 id="tut-title"></h2><div class="tut-body"></div>' +
-    '<div class="tut-row"><button class="tut-skip">Skip tutorial</button><button class="big go tut-next"></button></div></div>';
-  return overlay;
+export interface TutorialHooks {
+  /* put the lesson on screen in place of the player's game */
+  onEnter(lesson: Session): void;
+  /* bring the player's game back */
+  onLeave(): void;
+  /* the lesson moved on without anything happening in its game */
+  onReadOn(): void;
+}
+export interface Tutorial {
+  open(openedBy: TutorialOpener): void;
+  isOpen(): boolean;
+  /* Has the coach say what goes with the step the lesson is on. */
+  render(): void;
 }
 
-function spotlight(spot: HTMLElement, target: DOMRect) {
-  Object.assign(spot.style, {
-    left: target.left - SPOT_PAD + 'px', top: target.top - SPOT_PAD + 'px',
-    width: target.width + 2 * SPOT_PAD + 'px', height: target.height + 2 * SPOT_PAD + 'px',
-  });
-}
+interface Run { lesson: Lesson; observer: TutorialObserver; shown: number }
 
-interface Spot { left: number; top: number }
-const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+export function createTutorial(observe: ObserveTutorial, hooks: TutorialHooks): Tutorial {
+  const app = $('#app'), coach = $('#coach');
+  let run: Run | null = null;
 
-/* The first side of the target where the whole box fits on screen. If none does, the side with the most
-   room, pulled back on screen: the box then covers part of the target, which beats covering the text. */
-function placeBeside(box: HTMLElement, target: DOMRect) {
-  const size = box.getBoundingClientRect(), reach = SPOT_PAD + GAP;
-  const centredX = target.left + target.width / 2 - size.width / 2, centredY = target.top + target.height / 2 - size.height / 2;
-  const onScreen = (s: Spot): Spot => ({
-    left: clamp(s.left, MARGIN, innerWidth - size.width - MARGIN), top: clamp(s.top, MARGIN, innerHeight - size.height - MARGIN) });
-  const sides: Spot[] = [
-    { left: centredX, top: target.bottom + reach },
-    { left: centredX, top: target.top - reach - size.height },
-    { left: target.right + reach, top: centredY },
-    { left: target.left - reach - size.width, top: centredY },
-  ].map(onScreen);
-  const lit = new DOMRect(target.left - SPOT_PAD, target.top - SPOT_PAD, target.width + 2 * SPOT_PAD, target.height + 2 * SPOT_PAD);
-  const clear = sides.find(s => !overlaps(new DOMRect(s.left, s.top, size.width, size.height), lit));
-  const roomBelow = innerHeight - target.bottom, roomAbove = target.top;
-  const spot = clear ?? (roomBelow >= roomAbove ? sides[0] : sides[1]);
-  box.style.left = spot.left + 'px';
-  box.style.top = spot.top + 'px';
-}
-
-export function runTutorial(steps: TutorialStep[], observer: TutorialObserver): void {
-  if (document.querySelector('.tut')) return;
-  const overlay = buildOverlay();
-  const part = <E extends HTMLElement = HTMLElement>(cls: string) => overlay.querySelector<E>(cls)!;
-  const spot = part('.tut-spot'), box = part('.tut-box'), next = part<HTMLButtonElement>('.tut-next');
-  let at = 0, unstage = () => {};
-
-  function targetArea() {
-    const target = steps[at].target;
-    return typeof target === 'string' ? document.querySelector(target)?.getBoundingClientRect() : target();
+  const isLast = ({ lesson }: Run) => lesson.at === lesson.steps.length - 1;
+  function leave() {
+    run = null;
+    coach.hidden = true; app.classList.remove('coaching'); delete app.dataset.about;
+    hooks.onLeave();
   }
-  function layout() {
-    const target = targetArea();
-    /* A target that is not on screen leaves the box centred with nothing spotlit. */
-    const visible = !!target && target.width > 0;
-    spot.hidden = !visible;
-    if (visible) { spotlight(spot, target); placeBeside(box, target) }
-    else placeBeside(box, new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0));
+  function skip({ observer }: Run) { markTutorialSeen(); observer.onEnd('skipped'); leave() }
+  /* The button goes away with its step, so from the keyboard the player is taken to what comes next. */
+  function readOn(current: Run, fromKeyboard: boolean) {
+    if (isLast(current)) { leave(); return }
+    current.lesson.readOn(); hooks.onReadOn();
+    if (fromKeyboard) $('.slot.wanted .card').focus();
   }
-  function show(index: number) {
-    at = index;
-    const step = steps[at];
-    unstage(); unstage = step.stage?.() ?? (() => {});
-    part('.tut-count').textContent = (at + 1) + ' / ' + steps.length;
-    part('#tut-title').textContent = step.title;
-    part('.tut-body').innerHTML = step.body;
-    next.textContent = at === steps.length - 1 ? 'Got it' : 'Next';
-    layout();
-    next.focus({ preventScroll: true });
-    observer.onStep(at);
+  function speak(current: Run) {
+    const step = current.lesson.steps[current.lesson.at];
+    coach.innerHTML = '<h2>' + step.title + '</h2><p>' + step.body + '</p>' +
+      ('button' in step ? '<button class="big go coach-on">' + step.button + '</button>' : '') +
+      (isLast(current) ? '' : '<button class="coach-skip">Skip<span> tutorial</span></button>');
+    app.dataset.about = step.about.join(' ');
+    const on = coach.querySelector<HTMLElement>('.coach-on'), skipButton = coach.querySelector<HTMLElement>('.coach-skip');
+    if (on) { on.onclick = e => readOn(current, e.detail === 0); on.focus({ preventScroll: true }) }
+    if (skipButton) skipButton.onclick = () => skip(current);
   }
-  function end(outcome: TutorialOutcome) {
-    removeEventListener('resize', layout);
-    removeEventListener('keydown', skipOnEscape, true);
-    overlay.remove();
-    unstage();
-    markTutorialSeen();
-    observer.onEnd(outcome);
-  }
-  function skipOnEscape(e: KeyboardEvent) { if (e.key === 'Escape') { e.stopPropagation(); end('skipped') } }
 
-  next.onclick = () => at === steps.length - 1 ? end('finished') : show(at + 1);
-  part('.tut-skip').onclick = () => end('skipped');
-  addEventListener('resize', layout);
-  addEventListener('keydown', skipOnEscape, true);
-  document.body.append(overlay);
-  show(0);
+  return {
+    open(openedBy) {
+      if (run) return;
+      const lesson = createLesson(openedBy);
+      run = { lesson, observer: observe(openedBy, lesson.steps.map(step => step.title)), shown: -1 };
+      coach.hidden = false; app.classList.add('coaching');
+      hooks.onEnter(lesson);
+    },
+    isOpen: () => !!run,
+    render() {
+      if (!run || run.shown === run.lesson.at) return;
+      run.shown = run.lesson.at;
+      speak(run);
+      run.observer.onStep(run.shown);
+      /* Scoring is the end of the lesson, whether or not the player stays to press the last button. */
+      if (isLast(run)) { markTutorialSeen(); run.observer.onEnd('finished') }
+    },
+  };
 }

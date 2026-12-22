@@ -12,8 +12,6 @@ import type { View, ViewParts } from './view.ts';
 
 /* room between the higher head and the labels, in metres */
 const HEADROOM = .15;
-/* half the width he takes up with his arms out, either way he tips */
-const HIS_REACH = 1.1;
 const SWAY_SPEED = .006;
 /* the moment the dribble and the sway are frozen at under reduced motion: the ball at hand height */
 const STILL = 209;
@@ -123,13 +121,6 @@ export function create3dView(parts: ViewParts, R: THREE.WebGLRenderer): View {
     free = freeWidth(parts);
     R.setSize(width, height, false); camera.resize(width, height, free);
   });
-  /* Worked out from where he stands when square, so the area holds still while he tips and comes back. */
-  function himBounds() {
-    const origin = stage.getBoundingClientRect(), label = track.labels.him.getBoundingClientRect();
-    const head = camera.onStage(0, FIGURE_HEIGHT, P.dz), feet = camera.onStage(0, 0, P.dz), reach = HIS_REACH * (feet.y - head.y) / FIGURE_HEIGHT;
-    const left = origin.left + head.x - reach, right = origin.left + head.x + reach, top = label.width ? label.top : origin.top + head.y;
-    return new DOMRect(Math.min(left, label.width ? label.left : left), top, Math.max(right, label.right) - Math.min(left, label.width ? label.left : left), origin.top + feet.y + 10 - top);
-  }
   function frame(now: number) {
     requestAnimationFrame(frame);
     if (!cur && Q.length) {
@@ -153,9 +144,7 @@ export function create3dView(parts: ViewParts, R: THREE.WebGLRenderer): View {
 
   return {
     labels: track.labels,
-    himBounds,
     ghost(pose) { if (pose) ghosts.show(P, poseFor(pose)); else ghosts.hide() },
-    glide(s, ms) { Q.push({ to: poseFor(s), dur: ms }) },
     play(evs, step, done) {
       ghosts.hide();
       onDone = done; onStep = step;

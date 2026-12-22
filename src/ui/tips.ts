@@ -1,6 +1,6 @@
 /* What the popup says: a tip for each stat, and a note for a card in the hand. */
 import { CARDS, T } from '../engine/rules.ts';
-import type { Game, Possession } from '../engine/game.ts';
+import type { Game, PlayCheck, Possession } from '../engine/game.ts';
 import { nowLine } from './cardFace.ts';
 import { esc } from './dom.ts';
 import { previewCard } from './preview.ts';
@@ -22,11 +22,15 @@ export const tipHTML = (topic: TipTopic, p: Possession) => TIPS[topic](p);
 
 const line = (cls: string, text: string) => '<p class="' + cls + '">' + text + '</p>';
 
+const refusal = (reason: string, byLook = false) => line('pn-why' + (byLook ? ' rd' : ''), esc(reason));
+/* What the popup says about a button that will not do anything now. */
+export const refusalHTML = (reason: string) => refusal(reason);
+
 /* What the popup says about a card in the hand: what it would do now and which parts would be wasted, or why it cannot be played.
-   The card's own text comes first, for sizes where the card has no room for it (.pn-text in the stylesheet). */
-export function cardNoteHTML(game: Game, i: number): string {
-  const check = game.canPlay(i), text = line('pn-text', esc(CARDS[game.state.p!.hand[i]].text));
-  if (!check.ok) return text + line('pn-why' + (check.byLook ? ' rd' : ''), esc(check.reason));
+   check is whether the player may play it. The card's own text comes first, for sizes where the card has no room for it (.pn-text in the stylesheet). */
+export function cardNoteHTML(game: Game, i: number, check: PlayCheck): string {
+  const text = line('pn-text', esc(CARDS[game.state.p!.hand[i]].text));
+  if (!check.ok) return text + refusal(check.reason, check.byLook);
   const preview = previewCard(game, i)!;
   return text + line('pn-now', 'Now: <b>' + esc(nowLine(preview)) + '</b>') + preview.warnings.map(w => line('pn-warn', esc(w))).join('');
 }

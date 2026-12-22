@@ -4,11 +4,13 @@ import type { Forecast, Game, Possession } from '../engine/game.ts';
 import { $ } from './dom.ts';
 import { IC } from './icons.ts';
 import { possessionInPlay, previewEndBeat, previewShoot } from './preview.ts';
+import type { PlayerAction, Session } from './session.ts';
 
 const outOfMoves = (game: Game, p: Possession) => p.energy === 0 || !p.hand.some((_, i) => game.canPlay(i).ok);
 const shotOutcome = (f: Forecast) => f.steal ? 'He steals it first' : f.futile ? 'A ' + f.pts + ' cannot win it' : f.pct + '% for ' + f.pts;
 
-export function renderActionButtons(game: Game): void {
+export function renderActionButtons(session: Session): void {
+  const { game } = session;
   const end = $<HTMLButtonElement>('#end'), shoot = $<HTMLButtonElement>('#shoot'), p = possessionInPlay(game);
   const label = (endNote: string, shootNote: string) => {
     end.innerHTML = 'End beat<small>' + endNote + '</small>';
@@ -16,7 +18,12 @@ export function renderActionButtons(game: Game): void {
   };
   if (!p) { end.disabled = shoot.disabled = true; end.classList.remove('nudge'); label('&nbsp;', '&nbsp;'); return }
   const last = p.beat >= T.beats, f = game.forecast();
-  end.disabled = last; end.classList.toggle('nudge', !last && outOfMoves(game, p));
+  /* Refused ones stay enabled, so that pressing one can say why. */
+  const mark = (button: HTMLElement, action: PlayerAction) => {
+    button.classList.toggle('refused', !session.check(action).ok); button.classList.toggle('wanted', session.wants(action));
+  };
+  mark(end, { t: 'endBeat' }); mark(shoot, { t: 'shoot' });
+  end.disabled = last; end.classList.toggle('nudge', !last && !session.wants({ t: 'endBeat' }) && session.check({ t: 'endBeat' }).ok && outOfMoves(game, p));
   shoot.disabled = false; shoot.classList.toggle('risk', f.steal || f.futile);
   label(last ? 'Last beat: shoot' : 'Next: beat ' + (p.beat + 1), shotOutcome(f));
 }
