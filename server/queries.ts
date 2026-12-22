@@ -48,7 +48,31 @@ export async function stats(sql: Sql, build: string) {
     FROM offered LEFT JOIN played ON played.card = offered.hand_card
     ORDER BY played DESC`, build, build);
 
-  return { build, games, possessions, cards };
+  return { build, games, possessions, cards, tutorial: await tutorialStats(sql, build) };
+}
+
+/* A run with no outcome was left in the middle: the tab was closed or reloaded. */
+async function tutorialStats(sql: Sql, build: string) {
+  const runs = await sql.rows(`
+    SELECT opened_by, count(*) AS runs,
+           sum(outcome = 'finished') AS finished, sum(outcome = 'skipped') AS skipped, sum(outcome IS NULL) AS left_open,
+           avg(CASE WHEN outcome = 'finished' THEN json_extract(data, '$.endedMs') END) / 1000.0 AS avg_seconds_to_finish
+    FROM tutorial_runs WHERE build = ?
+    GROUP BY opened_by ORDER BY runs DESC`, build);
+
+  /* One row per step: how many runs got to it, how many stopped on it, and how long it was up.
+     A step was up until the next one came, or until the run ended on it; a run left open on it has no time. */
+  const steps = await sql.rows(`
+    SELECT r.opened_by, s.key + 1 AS step, s.value AS title, count(*) AS shown,
+           sum(s.key = r.reached - 1 AND r.outcome = 'skipped') AS skipped_here,
+           sum(s.key = r.reached - 1 AND r.outcome IS NULL) AS left_here,
+           avg(coalesce(json_extract(r.data, '$.shownMs[' || (s.key + 1) || ']'), json_extract(r.data, '$.endedMs'))
+               - json_extract(r.data, '$.shownMs[' || s.key || ']')) / 1000.0 AS avg_seconds
+    FROM tutorial_runs r, json_each(r.data, '$.steps') s
+    WHERE r.build = ? AND s.key < r.reached
+    GROUP BY r.opened_by, s.key, s.value ORDER BY r.opened_by, s.key`, build);
+
+  return { runs, steps };
 }
 
 export function listGames(sql: Sql, limit: number) {

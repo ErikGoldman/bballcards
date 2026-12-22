@@ -1,8 +1,9 @@
-/* The analytics API: POST /api/log collects play logs, and the GET routes read them back.
+/* The analytics API: POST /api/log collects play logs, POST /api/tutorial tutorial runs, and the GET routes read them back.
    Web-standard Request and Response only, so it runs in a Worker and under Node's tests alike. */
 import type { Sql } from './sql.ts';
 import { saveAndFindMilestones, type Announce } from './milestones.ts';
-import { parseUpload } from './validate.ts';
+import { saveTutorialRun } from './store.ts';
+import { parseTutorialRun, parseUpload } from './validate.ts';
 import { builds, gameLog, listGames, stats } from './queries.ts';
 
 const MAX_BODY = 1 << 20;
@@ -39,6 +40,12 @@ async function route(req: Request, { sql, adminToken, announce }: Api): Promise<
     const parsed = parseUpload(await readJson(req));
     if (!parsed.ok) throw new HttpError(400, parsed.error);
     (await saveAndFindMilestones(sql, parsed.body.game, parsed.body.entries)).forEach(announce);
+    return json(200, { ok: true });
+  }
+  if (req.method === 'POST' && path === '/api/tutorial') {
+    const parsed = parseTutorialRun(await readJson(req));
+    if (!parsed.ok) throw new HttpError(400, parsed.error);
+    await saveTutorialRun(sql, parsed.run);
     return json(200, { ok: true });
   }
   if (req.method !== 'GET') throw new HttpError(405, 'method not allowed');

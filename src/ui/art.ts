@@ -4,7 +4,7 @@ import type { CardId } from '../engine/rules.ts';
 import { IC } from './icons.ts';
 
 /* The colour family of a card's art panel, named for what the card mostly works on. */
-type Tone = 'space' | 'lean' | 'pressure' | 'move' | 'draw';
+type Tone = 'space' | 'lean' | 'pressure' | 'move' | 'draw' | 'shot';
 
 interface CardArt { tone: Tone; icon: keyof typeof IC }
 
@@ -19,6 +19,7 @@ const CARD_ART: Record<CardId, CardArt> = {
   backout: { tone: 'pressure', icon: 'out' },
   protect: { tone: 'pressure', icon: 'guard' },
   pump: { tone: 'lean', icon: 'leanRight' },
+  setshot: { tone: 'shot', icon: 'ball' },
   sizeup: { tone: 'draw', icon: 'draw' },
 };
 

@@ -9,6 +9,8 @@
   --after:#7dffb0;
   --due:#ff9a3c;
   --zone-seg:#8a7ca3;
+  /* what the defender's look has changed on a card: the colour of the look's banner */
+  --read:var(--brand-hot);
   --font:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --disp:"Bangers",Impact,"Arial Narrow",sans-serif;
   --skew:-9deg;
@@ -21,6 +23,9 @@
   --look:22px;--rule:16px;
   --tile-v:36px;--tile-l:11px;--zone-v:24px;
   --card-w:136px;--card-h:200px;--card-name:20px;--token:16px;
+  --energy-w:58px;
+  /* the shot percentage on the meter; the maximum under the bar is sized from it */
+  --fig:28px;
 }
 
 /* ========== Base ========== */
@@ -39,10 +44,10 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 
 /* ========== App grid: phone first, one column ========== */
 #app{height:100%;margin:0 auto;display:grid;position:relative;overflow:hidden;
-  grid-template-columns:minmax(0,1fr);
+  grid-template-columns:auto minmax(0,1fr);
   grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
-  grid-template-areas:"top" "beats" "stage" "tiles" "side" "hand"}
-#top{grid-area:top}#beats{grid-area:beats}#stage{grid-area:stage}#tiles{grid-area:tiles}#side{grid-area:side}#hand{grid-area:hand}
+  grid-template-areas:"top top" "beats beats" "stage stage" "tiles tiles" "side side" "energy hand"}
+#top{grid-area:top}#beats{grid-area:beats}#stage{grid-area:stage}#tiles{grid-area:tiles}#side{grid-area:side}#energy{grid-area:energy}#hand{grid-area:hand}
 /* The log rides on the court at every size, and so does the info line on phones. */
 #log,#info{grid-area:stage}
 
@@ -86,10 +91,17 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #stage{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 50% 15%,#2a1640,var(--bg) 70%)}
 #stage canvas{display:block;width:100%;height:100%}
 /* An overlay, because an inset shadow on #stage itself is painted underneath the canvas. */
-#stage::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s;background:#ffd21f14;box-shadow:inset 0 0 0 3px var(--act),inset 0 0 70px 10px #ffd21f88}
-#stage.armed::before{opacity:1}
+#stage::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s,background .12s,box-shadow .12s;border:3px dashed var(--act)}
+/* While a card is dragged the court is marked as where it goes, and lights up once letting go would play it. */
+#app.dragging #stage::before{opacity:1}
+#app.dragging #stage.armed::before{border-style:solid;background:#ffd21f14;box-shadow:inset 0 0 70px 10px #ffd21f88}
 /* At the top, over the log, since the info line and the dragged card sit lower down. z-index 2 beats the log's 1. */
-#stage.armed::after{content:"Release to play";position:absolute;z-index:2;left:50%;top:10px;translate:-50% 0;padding:8px 18px;border:2px solid var(--act);background:#1d1500;font:400 22px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;white-space:nowrap;color:var(--act);transform:skewX(var(--skew));pointer-events:none}
+#app.dragging #stage::after{content:"Drop on the court";position:absolute;z-index:2;left:50%;top:14px;translate:-50% 0;padding:8px 18px;border:2px dashed var(--act);background:#1d1500;font:400 22px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;white-space:nowrap;color:var(--act);transform:skewX(var(--skew));pointer-events:none}
+#app.dragging #stage.armed::after{content:"Release to play";border-style:solid;background:var(--act);color:var(--act-ink)}
+@media (prefers-reduced-motion:no-preference){
+  #app.dragging #stage:not(.armed)::before{animation:drop-target 1s ease-in-out infinite}
+  @keyframes drop-target{50%{background:#ffd21f1f;box-shadow:inset 0 0 50px 4px #ffd21f55}}
+}
 #flat{display:none;position:absolute;inset:10px 18px;overflow:hidden;border:2px solid var(--brand);box-shadow:var(--glow) #c13cff66;background:repeating-linear-gradient(115deg,#ffffff06 0 2px,transparent 2px 14px),linear-gradient(#2a1e38,#16111f)}
 #flat.on{display:block}
 #flat::before{content:"";position:absolute;left:50%;top:0;width:34%;height:46%;translate:-50% 0;background:#c13cff55;border:2px solid #f3e9ff}
@@ -111,13 +123,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .him-status .lean.used{--edge:var(--dim);opacity:.65;animation:none}.him-status .lean.used b{text-decoration:line-through}
 @keyframes badge-in{from{scale:.3;opacity:0}}
 
-/* ========== Stat tiles: Energy, Pressure and Space big, Position smaller ========== */
-#tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,.7fr);gap:8px;padding:8px calc(var(--pad) + 4px) 2px}
+/* ========== Stat tiles: Pressure and Space big, Position smaller, and Energy by the hand ========== */
+#tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.7fr);gap:8px;padding:8px calc(var(--pad) + 4px) 2px}
 #tiles[hidden]{display:none}
 .tile{--c:var(--ink);--edge:color-mix(in srgb,var(--c) 75%,transparent);--halo:0 0 12px color-mix(in srgb,var(--c) 30%,transparent);
   display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:44px;padding:5px 8px 6px 11px;text-align:left;color:var(--ink)}
 .tile.energy{--c:var(--act)}.tile.press{--c:var(--press)}.tile.space{--c:var(--space)}.tile.zone{--c:var(--pos)}
-.tile[data-state=ok]{--c:var(--after)}.tile[data-state=none]{--c:var(--dim)}
+/* Cleared Pressure stays in Pressure's red, only quieter. In the preview green it read as a second Space tile. */
+.tile[data-state=ok]{--c:color-mix(in srgb,var(--press) 55%,var(--dim))}.tile[data-state=ok] .ts{color:var(--after)}.tile[data-state=none]{--c:var(--dim)}
 .tl{display:flex;align-items:center;gap:4px;font:800 var(--tile-l)/1.1 var(--font);text-transform:uppercase;letter-spacing:.5px;color:var(--c);white-space:nowrap}
 .tl svg{width:1.4em;height:1.4em}
 .ts{margin-left:auto;padding-left:6px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--mute)}
@@ -128,6 +141,15 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tile[data-state=down] .tv u{color:var(--press)}
 .tile .pop{position:absolute;left:12px;top:-16px;z-index:2;font:400 calc(var(--tile-v) * .9)/1 var(--disp);font-style:normal;color:var(--after);text-shadow:0 2px 6px #000;pointer-events:none}
 .tile .pop.down{color:var(--press)}
+/* Energy: a column of its own beside the hand, so the cards scroll past it and not under it. */
+#energy{align-self:center;width:var(--energy-w);margin-left:var(--pad)}
+#energy[hidden]{display:none}
+#energy .tile{width:100%;align-items:center;gap:4px;padding:8px 2px;text-align:center}
+#energy .tl{flex-direction:column}#energy .ts{display:none}
+#energy .tv{flex-direction:column;align-items:center;gap:2px}
+#energy .tv small{font-size:.5em;color:var(--mute)}
+/* The preview line keeps its height when empty, so the tile does not grow each time a card is hovered. */
+#energy .tv u{min-height:1em}
 
 /* ========== Log and info lines ========== */
 #log{position:relative;z-index:1;align-self:start;justify-self:center;max-width:calc(100% - 2 * var(--pad));margin-top:8px;padding:5px 16px;--edge:#c13cff99;--fill:#0b0910d9;font-size:14px;line-height:1.3;text-align:center;
@@ -142,30 +164,36 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #side{display:flex;flex-direction:column;gap:8px;padding:8px var(--pad) 0}
 #shot:empty{display:none}
 .sm{width:100%;display:block;text-align:left;padding:7px 12px 7px;border:2px solid var(--act);border-radius:6px;background:linear-gradient(160deg,#241c08f0,#14101cf0 55%);box-shadow:var(--glow) #ffd21f40;color:var(--ink)}
-.smh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}.smh>*{white-space:nowrap}
-.smh span{font:400 18px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;color:var(--act)}
-.smh b{font:400 32px/1 var(--disp);letter-spacing:.5px}
-.smh u{font:400 24px/1 var(--disp);text-decoration:none;color:var(--after)}
-.smh u.down{color:var(--press)}
-.smh em{margin-left:auto;font:600 12px/1 var(--font);font-style:normal;color:var(--mute);white-space:nowrap}
+.smh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;white-space:nowrap}
+.smh em{font:600 12px/1 var(--font);font-style:normal;color:var(--mute)}
+.smg{display:flex;align-items:baseline;gap:6px}
+.smg>span{font:400 calc(var(--fig) * .62)/1 var(--disp);letter-spacing:1px;text-transform:uppercase;color:var(--act)}
+.smg>b{font:400 var(--fig)/1 var(--disp);letter-spacing:.5px}
+.smg>u{font:400 calc(var(--fig) * .78)/1 var(--disp);text-decoration:none;color:var(--after)}
+.smg>u.down{color:var(--press)}
+/* The maximum is drawn like the dotted line it names. */
+.smg.max>span{font-size:calc(var(--fig) * .5);color:var(--mute)}
+.smg.max>b{font-size:calc(var(--fig) * .8)}
+.smg.max>u{font-size:calc(var(--fig) * .66)}
 .smb{position:relative;display:block;height:18px;margin:6px 0 5px;background:#ffffff14;overflow:hidden;transform:skewX(var(--skew))}
 .smb i{position:absolute;top:0;bottom:0;transition:left .2s,width .2s}
 .smb .z{background:var(--zone-seg)}
 .smb .s{background-color:var(--space);background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0)}
 .smb .s.risk{background-color:transparent;background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0),repeating-linear-gradient(135deg,var(--press) 0 4px,#4a1322 4px 8px)}
 .smb .l{background:var(--lean)}
-.smb .e{background:var(--act)}
 .smb .d{background:var(--due)}
 .smb .g{background-color:#7dffb055;background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0);outline:2px dashed var(--after);outline-offset:-2px}
 .smb .mk{width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 0 1px var(--bg),0 0 8px #fff}
 .smb .cap{width:0;border-left:2px dotted #ffffffaa}
-/* The ceiling's label hangs under the dotted line, its caret on the line and its text to the left, where there is always room. */
-.smc{position:relative;display:block;height:15px;margin:-3px 0 2px}
-.smc b{position:absolute;right:calc(100% - var(--cap));translate:5px 0;display:flex;align-items:center;gap:3px;font:700 12px/15px var(--font);color:var(--mute);white-space:nowrap;transition:right .2s}
-.smc b::after{content:"";border:5px solid transparent;border-top:0;border-bottom:7px solid #ffffffcc}
+.smb .cap.next{border-left:3px dashed var(--after)}.smb .cap.next.down{border-left-color:var(--press)}
+/* The maximum hangs from the dotted line it names: a caret on the line, the figure to its left, where there is always room
+   because no zone's maximum is under half. The row has a fixed height, so the meter never changes size. */
+.smc{position:relative;display:block;height:calc(var(--fig) * .8 + 2px);margin:-3px 0 3px;white-space:nowrap}
+.smc .smg{position:absolute;top:0;right:calc(100% - var(--cap));translate:6px 0;transition:right .2s}
+.smc .smg::after{content:"";align-self:flex-start;border:6px solid transparent;border-top:0;border-bottom:9px solid #fff}
 .sml{display:flex;flex-wrap:wrap;gap:3px 11px;font:600 11px/1.2 var(--font);color:var(--mute)}
 .sml span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:-1px;transform:skewX(var(--skew))}
-.sml .z::before{background:var(--zone-seg)}.sml .s::before{background:var(--space)}.sml .l::before{background:var(--lean)}.sml .rk::before{background:var(--press)}.sml .d::before{background:var(--due)}
+.sml .m::before{background:#fff}.sml .m{color:var(--ink)}.sml .z::before{background:var(--zone-seg)}.sml .s::before{background:var(--space)}.sml .l::before{background:var(--lean)}.sml .rk::before{background:var(--press)}.sml .d::before{background:var(--due)}
 .sml .s,.sml .d{color:var(--ink)}.sml .rk{color:var(--press)}
 
 /* ========== Beat announcement: pops over the court, then recedes into the beat bar ========== */
@@ -214,7 +242,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #shoot svg{width:.9em;height:.9em}
 #shoot small{flex-basis:100%;text-align:center;color:#4a3b00;font-size:13px}
 #shoot.risk{--edge:var(--press);--fill:#4a1322;--halo:none;color:var(--ink)}#shoot.risk small{color:#ffb3c2}
-#app.busy .big,#app.busy .card{pointer-events:none}
+#app.busy .big,#app.busy .card,#app.busy .play{pointer-events:none}
 
 /* ========== Hand and cards ========== */
 /* Cards have a fixed size and the art panel gives up height to the text, so the hand row never grows. */
@@ -226,17 +254,33 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .art{position:relative;flex:1 1 0;min-height:44px;display:grid;place-items:center;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 80%,0 100%);
   background:repeating-linear-gradient(120deg,#ffffff10 0 2px,transparent 2px 11px),radial-gradient(90% 80% at 70% 20%,var(--a) ,transparent 70%),linear-gradient(150deg,var(--a),var(--b))}
 .art svg{width:auto;height:62%;max-height:80px;color:#ffffffd9;filter:drop-shadow(3px 3px 0 #0007)}
-.tone-space{--a:#19b9ad;--b:#0d2c38}.tone-lean{--a:#c62bd8;--b:#2c0c3d}.tone-pressure{--a:#e2385a;--b:#360d1d}.tone-move{--a:#7550ff;--b:#1a1044}.tone-draw{--a:#d7a514;--b:#2f2306}
+.tone-space{--a:#19b9ad;--b:#0d2c38}.tone-lean{--a:#c62bd8;--b:#2c0c3d}.tone-pressure{--a:#e2385a;--b:#360d1d}.tone-move{--a:#7550ff;--b:#1a1044}.tone-draw{--a:#d7a514;--b:#2f2306}.tone-shot{--a:#ff8a3d;--b:#3a1606}
 .card .cost{position:absolute;left:4px;top:4px;display:inline-flex;align-items:center;gap:1px;padding:2px 8px 2px 4px;font:400 calc(var(--card-name) + 2px)/1 var(--disp);color:var(--act-ink);background:var(--act);clip-path:polygon(0 0,100% 0,88% 100%,0 100%)}
 .card .cost svg{width:.75em;height:.75em}
 .card .cost.free{background:var(--space)}
+/* What the look overrules: the printed value crossed out and its replacement in the look's colour. */
+.card .cost.rd{background:var(--read);color:#fff;gap:4px;padding-right:10px}
+.card s{opacity:.65;text-decoration-thickness:2px}
+.card .cost s{font-size:.8em;opacity:1;color:#4b0b52}
 .card h3{margin:-.65em 0 0;padding:0 8px;position:relative;font:400 var(--card-name)/1 var(--disp);letter-spacing:.6px;text-transform:uppercase;color:#fff;text-shadow:2px 2px 0 #000,0 0 8px #000}
 .card .body{display:flex;flex-direction:column;gap:5px;padding:6px 8px 7px}
 .card p{display:none;margin:0;font-size:13px;line-height:1.3;color:#d7cde6}
 .card .ft{display:flex;font-size:12.5px;line-height:1.2;color:var(--mute);min-height:1.2em}
 .card .ft .why{color:#ff8aa0;font-style:italic}
+.card .ft .why.rd{color:var(--read);font-style:normal;font-weight:700}
 .card .ft .now b{color:var(--ink)}
 .card.off{opacity:.55}.card.off .art{filter:grayscale(.85)}
+/* A card in the hand sits in a slot, which is also what holds the selected card's Play button. */
+.slot{flex:0 0 var(--card-w);position:relative;scroll-snap-align:start}
+.slot .card{width:100%}
+/* Top right, clear of the cost badge; the negative top follows the selected card's lift. */
+.play{position:absolute;z-index:2;right:6px;top:-6px;display:flex;align-items:center;gap:3px;min-height:40px;padding:0 13px 0 9px;border:2px solid #fff3a8;border-radius:999px;background:var(--act);color:var(--act-ink);font:400 21px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;box-shadow:0 0 16px #ffd21faa,0 6px 14px #000c}
+.play svg{width:.8em;height:.8em}
+#app.dragging .play{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .play{animation:play-in .18s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes play-in{from{opacity:0;scale:.6}}
+}
 .card.sel,.card.dragging{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88;opacity:1}
 #hand .card.sel{transform:translateY(-12px)}
 /* effect tokens */
@@ -246,8 +290,13 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tk{position:relative;display:inline-flex;align-items:center;gap:2px;padding:2px 5px;border-radius:3px;background:#ffffff14;color:var(--ink);font:400 var(--token)/1 var(--disp);letter-spacing:.4px}
 .tk svg{width:1.1em;height:1.1em}
 .tk b{font-weight:400;white-space:nowrap}
+.tk s{margin-right:1px;color:var(--mute)}
+.tk b.rd,.tk.rd{color:var(--read)}
+.tk.rd{background:#f03cff26;box-shadow:inset 0 0 0 1px var(--read)}
+.tk.walled{color:var(--read);box-shadow:inset 0 0 0 1px var(--read)}
+.tk.walled::after{content:"";position:absolute;left:1px;right:1px;top:50%;border-top:2px solid var(--read);rotate:-24deg}
 /* Chips take the colour of the resource they are about. Yellow is energy only. */
-.tk.sep{color:var(--space)}.tk.press{color:var(--press)}.tk.leanRight{color:var(--lean)}.tk.mom{color:var(--act)}.tk.in,.tk.out{color:var(--pos)}
+.tk.sep{color:var(--space)}.tk.press{color:var(--press)}.tk.leanRight{color:var(--lean)}.tk.mom{color:var(--act)}.tk.in,.tk.out{color:var(--pos)}.tk.ball{color:#ffb27a}
 
 /* ========== Sheets: how to play, possession summary, game over ========== */
 #sheet{position:fixed;inset:0;z-index:5;display:none;background:#07050bcc;align-items:flex-end;justify-content:center}
@@ -298,8 +347,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 @media (max-width:719px){
   :root{--card-h:188px;--tile-l:10px}
   .sml{font-size:10.5px;gap:2px 9px;min-height:calc(2 * 1.2em)}
-  .smh b{font-size:28px}
-  .tile .ts,.tile.zone .tn{display:none}
+  .tile .ts,.tile.zone .tn,#energy .tn{display:none}
+  #hand{padding-left:8px;scroll-padding-left:8px}
   #info{font-size:14px}
   /* The court is short here, so while a card is being read its text replaces the last event. */
   #app:has(#info:not(:empty)) #log{display:none}
@@ -309,9 +358,9 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 /* ========== Roomy (720px+): the court is the stage and the readouts sit on it ========== */
 @media (min-width:720px){
   :root{--pad:18px;--text:16px;--headline:48px;--look:28px;--rule:20px;--tile-v:50px;--tile-l:13px;--zone-v:30px;
-    --card-w:146px;--card-h:214px;--card-name:22px;--token:17px;--tip:16px;--tiles-w:170px;--side-w:min(300px,38%)}
+    --card-w:146px;--card-h:214px;--card-name:22px;--token:17px;--tip:16px;--tiles-w:170px;--side-w:min(300px,38%);--energy-w:96px;--fig:26px}
   #app{max-width:1800px;grid-template-rows:auto auto minmax(0,1fr) auto auto;
-    grid-template-areas:"top" "beats" "stage" "info" "hand"}
+    grid-template-areas:"top top" "beats beats" "stage stage" "info info" "energy hand"}
   #tiles,#side{grid-area:stage;position:relative;z-index:1}
   #top{grid-template-columns:1fr auto 1fr auto;gap:18px;padding:6px var(--pad)}
   .brand{display:block}
@@ -328,7 +377,6 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   #tiles{display:flex;flex-direction:column;align-self:center;justify-self:start;width:var(--tiles-w);gap:10px;margin-left:var(--pad);padding:0}
   .tile{padding:6px 12px 8px 16px}
   #side{align-self:start;justify-self:end;width:var(--side-w);margin:12px var(--pad) 0 0;padding:0;gap:10px}
-  .smh b{font-size:40px}.smh u{font-size:30px}.smh span{font-size:22px}.smh em{font-size:13px}
   .smb{height:24px}
   .sml{font-size:12px}
   #act{padding:0 6px}
@@ -346,7 +394,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 
 /* ========== Desktop (1000px+) ========== */
 @media (min-width:1000px){
-  :root{--pad:24px;--headline:52px;--look:30px;--rule:21px;--tile-v:54px;--tiles-w:200px;--side-w:min(400px,36%);
+  :root{--pad:24px;--headline:52px;--look:30px;--rule:21px;--tile-v:54px;--tiles-w:200px;--side-w:min(400px,36%);--energy-w:116px;--fig:34px;
     --card-w:178px;--card-h:226px;--card-name:24px;--token:18px}
   .steps .bl{display:inline}
   .steps li:not(.now) .bl{display:none}
@@ -354,7 +402,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   .card p{display:block}
   #info{min-height:calc(1.3em + 8px)}
 }
-@media (min-width:1250px){:root{--card-w:206px;--card-h:252px;--headline:56px;--look:32px;--rule:22px;--side-w:min(420px,34%)}}
+@media (min-width:1250px){:root{--fig:40px;--card-w:206px;--card-h:252px;--headline:56px;--look:32px;--rule:22px;--side-w:min(420px,34%)}}
 @media (min-width:1500px) and (min-height:900px){:root{--card-w:230px;--card-h:290px;--tile-v:62px}}
 
 /* Short screens: the court keeps its share by trimming the cards' art and the tiles. */

@@ -1,4 +1,5 @@
 import type { GameHeader, LogEntry } from '../src/analytics/log.ts';
+import type { TutorialRun } from '../src/analytics/tutorialLog.ts';
 import type { Sql, Statement } from './sql.ts';
 
 /* Three statements however many entries arrive, since D1 allows a free Worker only 50 queries a request.
@@ -27,6 +28,20 @@ export function saveLog(sql: Sql, h: GameHeader, entries: LogEntry[]): Promise<v
     });
   }
   return sql.runTogether(statements);
+}
+
+/* A run arrives whole each time it gets further. Versions can arrive out of order or twice;
+   only one that is further along than the stored one replaces it. */
+export function saveTutorialRun(sql: Sql, run: TutorialRun): Promise<void> {
+  const now = new Date().toISOString();
+  return sql.runTogether([{
+    sql: `INSERT INTO tutorial_runs (id, session_id, client_id, build, schema, opened_by, started_at, steps, reached, outcome, data, received_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET reached = excluded.reached, outcome = excluded.outcome, data = excluded.data, updated_at = excluded.updated_at
+      WHERE excluded.reached > tutorial_runs.reached OR (tutorial_runs.outcome IS NULL AND excluded.outcome IS NOT NULL)`,
+    params: [run.runId, run.sessionId, run.clientId, run.build, run.schema, run.openedBy, run.startedAt,
+      run.steps.length, run.shownMs.length, run.outcome, JSON.stringify(run), now, now],
+  }]);
 }
 
 export interface Progress { phase: string | null; score: number | null }

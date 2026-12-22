@@ -1,6 +1,6 @@
 /* DOM rendering and input. Reads the engine; all rule changes go through Game actions. */
 import { T, CARDS, DEF, type CardId, type Token } from '../engine/rules.ts';
-import type { Forecast, Game, GameEvent, Possession, Snap, Summary } from '../engine/game.ts';
+import type { Effect, Forecast, Game, GameEvent, PlayCheck, Possession, Snap, Summary } from '../engine/game.ts';
 import { IC, zoneIcon } from './icons.ts';
 import { cardArt, defenderPortrait } from './art.ts';
 import { createView } from './view3d.ts';
@@ -9,6 +9,7 @@ import { cardIndexAt, enableCardDrag } from './drag.ts';
 import { announceBeat } from './beatReveal.ts';
 import { burstConfetti } from './confetti.ts';
 import { runTutorial, tutorialSeen, type TutorialStep } from './tutorial.ts';
+import type { ObserveTutorial, TutorialOpener } from './tutorialObserver.ts';
 
 function $<E extends HTMLElement = HTMLElement>(s: string): E {
   const el = document.querySelector<E>(s);
@@ -19,17 +20,34 @@ const $opt = (s: string) => document.querySelector<HTMLElement>(s);
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const CONNECTORS = { then: '<i class="cn" aria-label="then">&rarr;</i>', or: '<i class="cn">or</i>' };
 /* The chip's class is its icon's name, which is what colours it by resource. */
-const chip = ([icon, label]: Token, title: string) => '<span class="tk ' + icon + '" title="' + title + '">' + IC[icon] + (label ? '<b>' + esc(label) + '</b>' : '') + '</span>';
-function fxTokens(id: CardId) {
+/* A card in the hand, as this beat's look leaves it. Example cards have none and show what is printed. */
+interface Live { effect: Effect; check: PlayCheck }
+/* A printed value the look has overruled: the old one crossed out, the new one in the look's colour. */
+const overruled = (printed: string, now: string) => '<s>' + printed + '</s><b class="rd">' + now + '</b>';
+const walledOff = (icon: Token[0], live: Live | null) => icon === 'in' && !!live && !live.check.ok && !!live.check.byLook;
+function chipLabel([, label, role]: Token, live: Live | null) {
+  const e = live?.effect;
+  if (e && role === 'gain' && e.lost) return overruled('+' + (e.gain + e.lost), '+' + e.gain);
+  return label ? '<b>' + esc(label) + '</b>' : '';
+}
+const chip = (token: Token, title: string, live: Live | null) =>
+  '<span class="tk ' + token[0] + (walledOff(token[0], live) ? ' walled' : '') + '" title="' + title + '">' + IC[token[0]] + chipLabel(token, live) + '</span>';
+/* Body Up's extra Space is owed whichever way Drive is paid for, so it gets a line of its own. */
+const lookSurcharge = (live: Live | null) => live?.effect.spendUp ? '<span class="fxl"><span class="tk sep rd">' + IC.sep + '<b>-' + live.effect.spendUp + ' more</b></span></span>' : '';
+function fxTokens(id: CardId, live: Live | null) {
   const c = CARDS[id], title = esc(c.text);
-  return c.tok.map(line => '<span class="fxl">' + line.map(part => typeof part === 'string' ? CONNECTORS[part] : chip(part, title)).join('') + '</span>').join('');
+  return c.tok.map(line => '<span class="fxl">' + line.map(part => typeof part === 'string' ? CONNECTORS[part] : chip(part, title, live)).join('') + '</span>').join('') + lookSurcharge(live);
+}
+function costBadge(printed: number, live: Live | null) {
+  const cost = live ? live.effect.cost : printed, up = live?.effect.costUp ?? 0;
+  return '<span class="cost' + (up ? ' rd' : cost ? '' : ' free') + '" title="Energy cost">' + IC.mom + (up ? overruled(String(cost - up), String(cost)) : cost) + '</span>';
 }
 const signed = (n: number) => (n > 0 ? '+' : '') + n;
 /* the previewed value when it differs from the current one */
 const changed = <V>(now: V, next: V | undefined) => next !== undefined && next !== now ? String(next) : undefined;
 
-/* newGame is called for the first game and for every "Play again". */
-export function startApp(newGame: () => Game): void {
+/* newGame is called for the first game and for every "Play again", observeTutorial for every trip through the tutorial. */
+export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial): void {
   const RM = !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* sel is the tapped card, hover the card under the mouse, dragging the card being dragged; -1 for none */
   let G = newGame(), sel = -1, hover = -1, dragging = -1, busy = false, tipText = '';
@@ -48,11 +66,11 @@ export function startApp(newGame: () => Game): void {
     return o.join(', ');
   }
   const TIP = {
-    energy: () => '<b>Energy.</b> You get ' + T.energy + ' each beat to pay for cards. At the Arc, each energy you have not spent when you shoot adds +' + T.set + '% (a set shot).',
+    energy: () => '<b>Energy.</b> You get ' + T.energy + ' each beat to pay for cards.',
     press: () => '<b>Pressure.</b> Bring it down to 0 before the beat ends, or before you shoot. If you do not, you lose half your Space, and with no Space he steals the ball. It resets every beat.',
     rule: () => '<b>' + esc(pos().look.name) + '.</b> ' + esc(pos().look.rule) + ' This only lasts for the current beat.',
     space: () => '<b>Space.</b> It carries from beat to beat. Every point is +' + T.per + '% on your shot. Drive spends it to move in.',
-    lean: () => '<b>He is leaning.</b> Your shot is +' + T.lean.Arc + '% while it lasts, or +' + T.lean.Mid + '% from Mid, where you can pull up before he recovers. It stays until a card removes it: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
+    lean: () => '<b>He is leaning.</b> Your shot is +' + T.lean + '% while it lasts. It stays until a card removes it: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
     zone: () => '<b>Where you are.</b> Your shot starts at ' + T.base.Arc + '% from the Arc (worth 3), ' + T.base.Mid + '% from Mid and ' + T.base.Paint + '% in the Paint (worth 2), plus ' + T.per + '% per Space. The most a shot can be is ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. Mid is the pull-up spot: a lean is worth double there. Position carries between beats.',
   };
   function showTip(html: string) { tipText = html; renderInfo() }
@@ -84,24 +102,29 @@ export function startApp(newGame: () => Game): void {
     el.innerHTML = h + '</ol><button class="rule" aria-label="This beat: ' + esc(look.rule) + '">' + IC.eye + '<b>' + esc(look.name) + '</b><span>' + esc(look.rule) + '</span></button>';
     el.querySelector<HTMLElement>('.rule')!.onclick = () => showTip(TIP.rule());
   }
+  /* A percentage on the meter, with what the highlighted card would make it. */
+  const meterFigure = (name: string, now: number, after: number | null, cls = '') =>
+    '<span class="smg ' + cls + '"><span>' + name + '</span><b>' + now + '%</b>' + (after != null && after !== now ? '<u' + (after < now ? ' class="down"' : '') + '>&rarr; ' + after + '%</u>' : '') + '</span>';
   function shotMeter(p: Possession, f: Forecast, next: Readout | null) {
     const per = T.per, base = T.base[p.zone], keep = f.steal ? 0 : f.space, risk = p.space - keep;
-    const lean = p.leaning ? T.lean[p.zone] : 0, close = G.closeOn() ? T.close : 0, setB = f.set;
+    const lean = p.leaning ? T.lean : 0, close = G.closeOn() ? T.close : 0;
     const after = next && next.pct, ghost = next ? Math.max(0, next.kept - keep) : 0;
     let x = 0;
     const seg = (cls: string, w: number, extra = '') => { w = Math.max(0, Math.min(100 - x, w)); const s = '<i class="' + cls + '" style="left:' + x + '%;width:' + w + '%' + extra + '"></i>'; x += w; return s };
     const ticks = (n: number) => n > 0 ? ';background-size:' + (100 / n) + '% 100%' : '';
-    let bar = seg('z', base) + seg('s', keep * per, ticks(keep)) + seg('s risk', risk * per, ticks(risk)) + seg('l', lean) + seg('e', setB) + seg('d', f.due) + (ghost ? seg('g', ghost * per, ticks(ghost)) : '');
+    let bar = seg('z', base) + seg('s', keep * per, ticks(keep)) + seg('s risk', risk * per, ticks(risk)) + seg('l', lean) + seg('d', f.due) + (ghost ? seg('g', ghost * per, ticks(ghost)) : '');
     const shown = f.steal ? 0 : f.pct;
     bar += '<i class="mk" style="left:' + shown + '%"></i><i class="cap" style="left:' + f.cap + '%"></i>';
+    if (next && next.cap !== f.cap) bar += '<i class="cap next' + (next.cap < f.cap ? ' down' : '') + '" style="left:' + next.cap + '%"></i>';
     let lab = '<span class="z">' + p.zone + ' ' + base + '%</span><span class="s">Space ' + keep + ' x ' + per + '% = ' + keep * per + '%</span>';
     if (risk) lab += '<span class="rk">' + risk + ' Space at risk' + (f.steal ? ': steal' : '') + '</span>';
     if (lean) lab += '<span class="l">Lean +' + lean + '%</span>';
     if (f.due) lab += '<span class="d">Due +' + f.due + '%</span>';
+    if (p.lift) lab += '<span class="m">Max +' + p.lift + '% here</span>';
     if (close) lab += '<span class="rk">Close Out -' + close + '%</span>';
-    return '<button class="sm" id="shotm" aria-label="Shot ' + shown + ' percent for ' + f.pts + '. Space ' + p.space + '.">' +
-      '<span class="smh"><span>Shot</span><b>' + shown + '%</b>' + (after != null && after !== shown ? '<u' + (after < shown ? ' class="down"' : '') + '>&rarr; ' + after + '%</u>' : '') + '<em>for ' + f.pts + '</em></span>' +
-      '<span class="smb">' + bar + '</span><span class="smc" style="--cap:' + f.cap + '%"><b>max ' + f.cap + '%</b></span><span class="sml">' + lab + '</span></button>';
+    return '<button class="sm" id="shotm" aria-label="Shot ' + shown + ' percent for ' + f.pts + ', maximum ' + f.cap + ' percent. Space ' + p.space + '.">' +
+      '<span class="smh">' + meterFigure('Shot', shown, after) + '<em>for ' + f.pts + '</em></span>' +
+      '<span class="smb">' + bar + '</span><span class="smc" style="--cap:' + f.cap + '%">' + meterFigure('Max', f.cap, next && next.cap, 'max') + '</span><span class="sml">' + lab + '</span></button>';
   }
   function renderShot(next: Readout | null) {
     const el = $('#shot');
@@ -139,12 +162,12 @@ export function startApp(newGame: () => Game): void {
     return () => { clearInterval(timer); shotDemoSpace = null; renderReadouts() };
   }
   /* The tiles are built once and only refilled, so the Space change animation survives a hover. */
-  const tiles = buildTiles($('#tiles'), key => showTip(TIP[key]()));
+  const tiles = buildTiles(key => $(key === 'energy' ? '#energy' : '#tiles'), key => showTip(TIP[key]()));
   let lastSpace = { possNo: -1, space: 0 };
   function renderTiles(now: Readout | null, next: Readout | null) {
-    const host = $('#tiles'); host.hidden = !now; if (!now) return;
+    $('#tiles').hidden = $('#energy').hidden = !now; if (!now) return;
     const need = pos().look.press;
-    fillTile(tiles.energy, { value: String(now.energy), next: changed(now.energy, next?.energy), sub: 'of ' + T.energy, label: 'Energy: ' + now.energy + ' of ' + T.energy });
+    fillTile(tiles.energy, { value: now.energy + '<small>/' + T.energy + '</small>', next: changed(now.energy, next?.energy), sub: '', label: 'Energy: ' + now.energy + ' of ' + T.energy });
     fillTile(tiles.press, { ...pressureTile(now.pressLeft, need), next: changed(now.pressLeft, next?.pressLeft) });
     fillTile(tiles.space, { value: String(now.space), next: changed(now.space, next?.space), sub: '+' + now.space * T.per + '%', label: 'Space: ' + now.space, state: next && next.space < now.space ? 'down' : undefined });
     fillTile(tiles.zone, { value: now.zone, next: changed(now.zone, next?.zone), sub: T.pts[now.zone] + 'pt', label: 'You are at the ' + now.zone + ', worth ' + T.pts[now.zone] });
@@ -169,27 +192,30 @@ export function startApp(newGame: () => Game): void {
   function leanBadge(now: Readout, next: Readout | null) {
     const willLean = !!next && !now.leaning && next.leaning, willUse = !!next && now.leaning && !next.leaning;
     if (!now.leaning && !willLean) return '';
-    const shown = willLean && next ? next : now, bonus = T.lean[shown.zone];
+    const shown = willLean && next ? next : now, bonus = T.lean;
     const [cls, label] = willLean ? [' ghost', 'Leans'] : willUse ? [' used', 'Removed'] : ['', 'Leaning'];
     const tip = 'Leaning: +' + bonus + '% on your shot until a card removes it.';
     return '<button class="lean' + cls + '" title="' + tip + '" aria-label="' + tip + '">' + IC[shown.side === 'Left' ? 'leanLeft' : 'leanRight'] + '<span><b>' + label + '</b><em>+' + bonus + '% shot</em></span></button>';
   }
-  function cardFace(id: CardId, cost: number, footer: string) {
+  function cardFace(id: CardId, footer: string, live: Live | null) {
     const c = CARDS[id];
-    return cardArt(id) + '<span class="cost' + (cost ? '' : ' free') + '" title="Energy cost">' + IC.mom + cost + '</span>' +
-      '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + footer + '</span></span>';
+    return cardArt(id) + costBadge(c.cost, live) +
+      '<h3>' + esc(c.name) + '</h3><span class="body"><span class="fx">' + fxTokens(id, live) + '</span><p>' + esc(c.text) + '</p><span class="ft">' + footer + '</span></span>';
   }
   /* A card to look at, outside the hand: its printed cost, nothing live, not playable. */
-  const exampleCard = (id: CardId) => '<span class="card example" role="img" aria-label="' + esc(CARDS[id].name + '. ' + CARDS[id].text) + '">' + cardFace(id, CARDS[id].cost, '') + '</span>';
+  const exampleCard = (id: CardId) => '<span class="card example" role="img" aria-label="' + esc(CARDS[id].name + '. ' + CARDS[id].text) + '">' + cardFace(id, '', null) + '</span>';
   const exampleCards = (...ids: CardId[]) => '<div class="tut-cards">' + ids.map(exampleCard).join('') + '</div>';
   function cardHTML(id: CardId, i: number) {
     const c = CARDS[id]; let cls = 'card', ft = '';
     const cp = G.canPlay(i);
-    if (!cp.ok) { cls += ' off'; ft = '<span class="why">' + esc(cp.reason) + '</span>' }
+    if (!cp.ok) { cls += ' off'; ft = '<span class="why' + (cp.byLook ? ' rd' : '') + '">' + esc(cp.reason) + '</span>' }
     else { const n = nowLine(id); if (n) ft = '<span class="now">Now: <b>' + n + '</b></span>' }
     if (i === sel) cls += ' sel';
-    return '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' + cardFace(id, G.costOf(id), ft) + '</button>';
+    const card = '<button class="' + cls + '" data-i="' + i + '" aria-label="' + esc(c.name + '. ' + c.text) + '">' + cardFace(id, ft, { effect: G.effectOf(id), check: cp }) + '</button>';
+    return '<div class="slot">' + card + (i === sel && cp.ok ? playButton(id, i) : '') + '</div>';
   }
+  /* Beside the card in its slot, not inside it: a button cannot hold another button. */
+  const playButton = (id: CardId, i: number) => '<button class="play" data-play="' + i + '" aria-label="Play ' + esc(CARDS[id].name) + '">' + IC.play + 'Play</button>';
   function renderHand() {
     const h = $('#hand'); const sl = h.scrollLeft;
     if (!playing()) { h.innerHTML = ''; return }
@@ -198,15 +224,17 @@ export function startApp(newGame: () => Game): void {
       if (busy) return; const i = +b.dataset.i!; sel = sel === i ? -1 : i; tipText = '';
       renderHand(); renderInfo(); renderReadouts();
     });
+    h.querySelectorAll<HTMLElement>('.play').forEach(b => b.onclick = () => act(() => G.playCard(+b.dataset.play!)));
   }
   /* Ignored mid-animation: the state has already moved on, and the readouts catch up when it ends. */
   function setHover(i: number) { if (!busy && i !== hover) { hover = i; renderReadouts(); renderInfo() } }
   function setDragging(i: number) { dragging = i; $('#app').classList.toggle('dragging', i >= 0); renderReadouts(); renderInfo() }
-  /* Touch has no hover: a tap selects, and the selection drives the preview instead. */
+  /* Touch has no hover: a tap selects, and the selection drives the preview and offers the Play button instead. */
   function listenToHand(hand: HTMLElement) {
     hand.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') setHover(cardIndexAt(e.target)) });
     hand.addEventListener('pointerleave', () => setHover(-1));
-    /* Dropping anywhere above the hand plays the card, as in most card games; back over the hand or below it cancels. */
+    /* The court is shown as the target, but dropping anywhere above the hand plays the card, as in most card games:
+       on a phone the shot meter lies between the two. Back over the hand or below it cancels. */
     const aboveHand = (_x: number, y: number) => y < hand.getBoundingClientRect().top;
     enableCardDrag(hand, {
       canDrag: i => !busy && G.canPlay(i).ok,
@@ -234,8 +262,8 @@ export function startApp(newGame: () => Game): void {
     if (on) {
       const p = pos(), last = p.beat >= T.beats, f = G.forecast();
       eb.disabled = last; eb.classList.toggle('nudge', !last && outOfMoves(p)); eb.innerHTML = 'End beat<small>' + (last ? 'Last beat: shoot' : 'Next: beat ' + (p.beat + 1)) + '</small>';
-      sb.disabled = false; sb.classList.toggle('risk', f.steal);
-      sb.innerHTML = IC.ball + 'Shoot<small>' + (f.steal ? 'He steals it first' : f.pct + '% for ' + f.pts) + '</small>';
+      sb.disabled = false; sb.classList.toggle('risk', f.steal || f.futile);
+      sb.innerHTML = IC.ball + 'Shoot<small>' + (f.steal ? 'He steals it first' : f.futile ? 'A ' + f.pts + ' is not enough to win' : f.pct + '% for ' + f.pts) + '</small>';
     } else { eb.disabled = true; eb.classList.remove('nudge'); sb.disabled = true; eb.innerHTML = 'End beat<small>&nbsp;</small>'; sb.innerHTML = IC.ball + 'Shoot<small>&nbsp;</small>' }
   }
   function renderLog(text?: string) { $('#log').textContent = text ?? (G.state.log || '') }
@@ -270,14 +298,19 @@ export function startApp(newGame: () => Game): void {
     { target: '.tile.space', title: 'Space', body: '<p>Build Space from your defender by playing certain cards. Each point of Space adds a ' + T.per + '% chance to make your shot and carries into the next beat.</p>' + exampleCards('hesi') },
     { target: '.tile.press', title: 'Pressure', body: '<p>The defender brings Pressure every beat. If you end a beat with any Pressure you lose half your Space, or, if you have 0 Space, the ball is stolen for a turnover. Cards like this clear it.</p>' + exampleCards('protect') },
     { target: '#shot', stage: demonstrateShotMeter, title: 'Your shot', body: '<p>The shot meter shows your chance to score. Increase it by clearing Pressure and building Space.</p>' },
+    { target: '.smg.max', title: 'Maximum', body: '<p>Every spot on the floor has a maximum shot: ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. The dotted line on the meter marks it, and Space past it is wasted. Drive in for a higher maximum, or raise it with a card such as Stepback.</p>' },
     { target: '#shoot', title: 'Shoot', body: '<p>Press Shoot when you like your chances. Make or miss, the possession is over.</p>' },
     { target: '#end', title: 'End beat', body: '<p>Done playing cards but not ready to shoot? End the beat to face a new look with a fresh hand. Your accumulated Space and position on the court carry over between beats.</p>' },
-    { target: () => View.himBounds(), stage: demonstrateLean, title: 'Lean', body: '<p>Some cards make your defender lean. This adds ' + T.lean.Arc + '% to your shot percentage, or some cards have extra bonuses against a leaning defender.</p>' + exampleCards('inout', 'spin') },
+    { target: () => View.himBounds(), stage: demonstrateLean, title: 'Lean', body: '<p>Some cards make your defender lean. This adds ' + T.lean + '% to your shot percentage, or some cards have extra bonuses against a leaning defender.</p>' + exampleCards('inout', 'spin') },
   ];
-  let tutorialDue = !tutorialSeen();
-  function startTutorial() { tutorialDue = false; runTutorial(tutorialSteps()) }
+  let tutorialDue: TutorialOpener | null = tutorialSeen() ? null : 'firstVisit';
+  function startTutorial(openedBy: TutorialOpener) {
+    tutorialDue = null;
+    const steps = tutorialSteps();
+    runTutorial(steps, observeTutorial(openedBy, steps.map(s => s.title)));
+  }
   /* Its steps point at the play screen, so between possessions it waits for the next beat to start. */
-  function replayTutorial() { if (playing()) startTutorial(); else tutorialDue = true }
+  function replayTutorial() { if (playing()) startTutorial('helpButton'); else tutorialDue = 'helpButton' }
   const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
   /* The engine ends the game as soon as the target cannot be reached, which can leave possessions unplayed. */
   const lossReason = (m: Summary) => m.possLeft > 0
@@ -331,7 +364,7 @@ export function startApp(newGame: () => Game): void {
   /* A waiting tutorial takes the place of the beat announcement, since its first steps cover the same ground. */
   function greetNewBeat() {
     if (!newBeatStarted()) return;
-    if (tutorialDue) { startTutorial(); return }
+    if (tutorialDue) { startTutorial(tutorialDue); return }
     const p = pos();
     announceBeat($('#stage'), $('#beats'), { beat: p.beat, beats: T.beats, look: p.look.name, rule: p.look.rule });
   }
@@ -358,14 +391,15 @@ const TILE_SPEC: [TileKey, string, string][] = [
   ['energy', IC.mom, 'Energy'], ['press', IC.press, 'Pressure'], ['space', IC.sep, 'Space'], ['zone', zoneIcon(['Paint', 'Mid', 'Arc']), 'Position'],
 ];
 
-function buildTiles(host: HTMLElement, onTap: (key: TileKey) => void): Record<TileKey, Tile> {
+/* Energy sits by the hand, where it is spent; the others sit on the court. */
+function buildTiles(hostOf: (key: TileKey) => HTMLElement, onTap: (key: TileKey) => void): Record<TileKey, Tile> {
   const made = {} as Record<TileKey, Tile>;
   for (const [key, icon, label] of TILE_SPEC) {
     const root = document.createElement('button');
     root.className = 'tile ' + key;
     root.innerHTML = '<span class="tl">' + icon + '<span class="tn">' + label + '</span><span class="ts"></span></span><span class="tv"><b></b><u></u></span>';
     root.onclick = () => onTap(key);
-    host.append(root);
+    hostOf(key).append(root);
     made[key] = { root, value: root.querySelector('b')!, after: root.querySelector('u')!, sub: root.querySelector('.ts')! };
   }
   return made;

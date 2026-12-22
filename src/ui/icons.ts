@@ -4,6 +4,7 @@ const sv = (d: string) => '<svg class="ic" viewBox="0 0 24 24" fill="none" strok
 
 export const IC = {
   mom:sv('<path d="M13 2L5 13h6l-1 9 8-12h-6z" fill="currentColor" stroke="none"/>'),
+  play:sv('<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>'),
   in:sv('<ellipse cx="12" cy="4.5" rx="5" ry="2"/><path d="M12 21V11M8 15l4-4 4 4"/>'),
   out:sv('<ellipse cx="12" cy="4.5" rx="5" ry="2"/><path d="M12 10v11M8 17l4 4 4-4"/>'),
   draw:sv('<rect x="3.5" y="7" width="10" height="14" rx="2"/><path d="M8 3.5h9.5a2 2 0 012 2V17M6 14h5M8.5 11.5v5"/>'),

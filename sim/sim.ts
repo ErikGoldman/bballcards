@@ -1,7 +1,9 @@
 /* Balance and robustness check. node sim/sim.ts [runs] [target] [poss]; SHOOT_AT env sets the simple bots' shot threshold.
-   BOTS env picks which bots run (plan, first, ahead), comma separated; the look-ahead bot is slow, so it is off by default. */
+   TUNE env overrides numbers in T for the run, by path: TUNE=cap.Arc=65,lean.Arc=5.
+   WITHOUT env takes one copy of each named card out of the starter deck: WITHOUT=setshot,drive.
+   BOTS env picks which bots run (plan, patient, first, ahead), comma separated; the look-ahead bot is slow, so it is off by default. */
 import { createGame, type Forecast, type Game, type GameState } from '../src/engine/game.ts';
-import { CARDS, T, ZORDER, type CardId, type Zone } from '../src/engine/rules.ts';
+import { CARDS, DECK, T, ZORDER, type CardId, type Zone } from '../src/engine/rules.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 import { chooseAction, estimatedWinRate, type Action } from './solver.ts';
 
@@ -9,9 +11,32 @@ const runs = +process.argv[2] || 600;
 const shootAt = +(process.env.SHOOT_AT ?? '') || 170;
 if (process.argv[3]) T.target = +process.argv[3];
 if (process.argv[4]) T.poss = +process.argv[4];
+if (process.env.TUNE) retune(process.env.TUNE);
+if (process.env.WITHOUT) removeFromDeck(process.env.WITHOUT.split(','));
 
-type Mode = 'plan' | 'first' | 'ahead';
-const MODE_NAMES: Record<Mode, string> = { plan: 'order-planning bot', first: 'left-to-right bot ', ahead: 'look-ahead bot    ' };
+function removeFromDeck(ids: string[]) {
+  /* the engine shuffles a copy of DECK for each game, so editing it here changes every game in the run */
+  const deck = DECK as CardId[];
+  for (const id of ids) {
+    const at = deck.indexOf(id as CardId);
+    if (at < 0) throw new Error('WITHOUT: no ' + id + ' left in the deck');
+    deck.splice(at, 1);
+  }
+  console.log('deck without: ' + ids.join(', ') + ' (' + deck.length + ' cards)');
+}
+
+function retune(overrides: string) {
+  for (const override of overrides.split(',')) {
+    const [path, value] = override.split('='), keys = path.split('.'), last = keys.pop()!;
+    const table = keys.reduce<unknown>((at, key) => (at as Record<string, unknown>)?.[key], T) as Record<string, unknown> | undefined;
+    if (typeof table?.[last] !== 'number' || !Number.isFinite(+value)) throw new Error('TUNE: no number at T.' + path + ', or bad value: ' + override);
+    table[last] = +value;
+  }
+  console.log('tuning overrides: ' + overrides);
+}
+
+type Mode = 'plan' | 'patient' | 'first' | 'ahead';
+const MODE_NAMES: Record<Mode, string> = { plan: 'order-planning bot', patient: 'patient bot       ', first: 'left-to-right bot ', ahead: 'look-ahead bot    ' };
 const modes = (process.env.BOTS ?? 'plan,first').split(',').filter((m): m is Mode => m in MODE_NAMES);
 interface ZoneShots { shots: number; atCap: number }
 interface Stats {
@@ -41,7 +66,7 @@ function recordPossession(stats: Stats, stolen: boolean, f: Forecast, zone: Zone
 function value(G: Game): number {
   const f = G.forecast(), p = G.state.p!; if (f.steal) return -300;
   const last = p.beat >= T.beats;
-  const pct = last ? f.pct : Math.min(f.cap - f.set, f.pct - f.set + (G.closeOn() ? T.close : 0));
+  const pct = last ? f.pct : Math.min(f.cap, f.pct + (G.closeOn() ? T.close : 0));
   return pct * f.pts + (last ? 0 : f.space * 2) + p.energy * 0.2;
 }
 /* 'plan' searches every order of plays this beat; 'first' plays whatever is playable left to right */
@@ -63,8 +88,11 @@ function shootByThreshold(G: Game): Action {
   return p.beat >= T.beats || f.pct >= f.cap || f.pct * f.pts >= shootAt ? { type: 'shoot' } : { type: 'endBeat' };
 }
 const playOrShoot = (G: Game, index: number): Action => index >= 0 ? { type: 'play', index } : shootByThreshold(G);
+/* One rule of thumb on top of the order-planning bot: always use every beat. It measures how much of the look-ahead bot's edge is that habit. */
+const shootOnLastBeat = (G: Game): Action => G.state.p!.beat >= T.beats ? { type: 'shoot' } : { type: 'endBeat' };
 const POLICIES: Record<Mode, (G: Game) => Action> = {
   plan: G => playOrShoot(G, search(G, 0).i),
+  patient: G => { const index = search(G, 0).i; return index >= 0 ? { type: 'play', index } : shootOnLastBeat(G) },
   first: G => playOrShoot(G, G.state.p!.hand.findIndex((_, j) => G.canPlay(j).ok)),
   ahead: chooseAction,
 };

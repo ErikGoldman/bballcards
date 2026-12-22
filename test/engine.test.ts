@@ -91,3 +91,12 @@ test('Due lifts the ceiling of a capped shot, but never past 100%', () => {
   assert.equal(lifted.pct, T.cap.Mid + 10);
   assert.equal(shooterWithDue(60, 30, alwaysMiss).forecast().pct, 100);
 });
+
+test('a shot that cannot keep the game alive is flagged before it is taken', () => {
+  assert.equal(gameBehindBy(T.target, T.poss).forecast().futile, false);
+  /* last possession, three points short: only a three keeps the target in reach */
+  const needsThree = gameBehindBy(3, 1);
+  assert.equal(needsThree.forecast().futile, false, 'a three from the Arc is enough');
+  const fromMid = createGame(alwaysMiss, { ...needsThree.state, p: { ...needsThree.state.p!, zone: 'Mid' } });
+  assert.equal(fromMid.forecast().futile, true, 'a two is not');
+});

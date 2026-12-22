@@ -11,9 +11,9 @@ export interface Tuning {
   pts: ZoneTable;
   base: ZoneTable;
   per: number;
-  lean: ZoneTable;
+  /* points a leaning defender adds to the shot */
+  lean: number;
   close: number;
-  set: number;
   cap: ZoneTable;
   /* share of a missed shot's percentage that is banked as Due */
   dueShare: number;
@@ -27,9 +27,9 @@ export const T: Tuning = {
   pts: { Arc: 3, Mid: 2, Paint: 2 },
   base: { Arc: 5, Mid: 35, Paint: 55 },
   per: 5,
-  lean: { Arc: 15, Mid: 30, Paint: 15 },
-  close: 15, set: 10,
-  cap: { Arc: 50, Mid: 80, Paint: 90 },
+  lean: 15,
+  close: 15,
+  cap: { Arc: 55, Mid: 80, Paint: 90 },
   dueShare: 0.2,
   target: 6, poss: 4,
 };
@@ -60,9 +60,10 @@ export const LOOKS: readonly LookDef[] = [
   { id: 'trap', name: 'Trap', press: 4, rule: 'You draw 1 fewer card this beat.', w: 2 },
 ];
 
-export type TokenIcon = 'sep' | 'leanRight' | 'draw' | 'in' | 'out' | 'press' | 'mom';
-/* A chip on the card face: [icon, label]. The icon says which resource it is about, and so its colour. */
-export type Token = readonly [TokenIcon, string];
+export type TokenIcon = 'sep' | 'leanRight' | 'draw' | 'in' | 'out' | 'press' | 'mom' | 'ball';
+/* A chip on the card face: [icon, label]. The icon says which resource it is about, and so its colour.
+   'gain' marks the chip that stands for the card's Space gain, so the face can show Sag Off cutting it. */
+export type Token = readonly [TokenIcon, string, 'gain'?];
 /* One row of chips, read left to right. 'then' is drawn as an arrow, 'or' as the word. */
 export type TokenLine = readonly (Token | 'then' | 'or')[];
 
@@ -84,25 +85,28 @@ export interface CardDef {
   use?: boolean;
   /* playable only when his Pressure exceeds your Space */
   needsHeat?: boolean;
+  /* points added to the ceiling of the zone you are in once the card is played, until you move */
+  lift?: number;
   text: string;
   tok: readonly TokenLine[];
 }
 
 export type CardId =
   | 'crossover' | 'inout' | 'hesi' | 'drive' | 'snatch' | 'spin'
-  | 'stepback' | 'backout' | 'protect' | 'pump' | 'sizeup';
+  | 'stepback' | 'backout' | 'protect' | 'pump' | 'sizeup' | 'setshot';
 
 export const CARDS: Record<CardId, CardDef> = {
-  crossover: { name: 'Crossover', cost: 1, dribble: true, lean: true, text: '+3 Space, or +5 as your first card this beat. Add lean.', tok: [[['sep', '+5/+3'], ['leanRight', 'Lean']]] },
+  crossover: { name: 'Crossover', cost: 1, dribble: true, lean: true, text: '+3 Space, or +5 as your first card this beat. Add lean.', tok: [[['sep', '+5/+3', 'gain'], ['leanRight', 'Lean']]] },
   inout: { name: 'In-and-Out', cost: 1, dribble: true, lean: true, draw: 1, text: 'Add lean. Draw 1.', tok: [[['leanRight', 'Lean'], ['draw', '+1']]] },
   hesi: { name: 'Hesitation', cost: 1, freeze: true, dribble: true, text: 'Double the Space you made this beat.', tok: [[['sep', 'x2 beat']]] },
   drive: { name: 'Drive', cost: 0, spend: 3, move: 'in', text: 'Spend 3 Space to move in a zone. If he is leaning, remove the lean instead.', tok: [[['sep', '-3'], 'or', ['leanRight', 'remove lean'], ['in', '']]] },
-  snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'Remove lean: +7 Space.', tok: [[['leanRight', 'remove lean'], 'then', ['sep', '+7']]] },
+  snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'Remove lean: +7 Space.', tok: [[['leanRight', 'remove lean'], 'then', ['sep', '+7', 'gain']]] },
   spin: { name: 'Spin Move', cost: 2, text: 'Remove lean and clear all Pressure. Not leaning: -2 Pressure.', tok: [[['leanRight', 'remove lean'], 'then', ['press', 'clear']], ['or', ['press', '-2']]] },
-  stepback: { name: 'Stepback', cost: 1, move: 'out', text: '+5 Space. Move out a zone. Inside the Arc only.', tok: [[['sep', '+5'], ['out', '']]] },
+  stepback: { name: 'Stepback', cost: 1, move: 'out', lift: 15, text: '+5 Space. Move out a zone: your maximum shot there is +15% until you move. Inside the Arc only.', tok: [[['sep', '+5', 'gain'], ['out', '']], [['ball', 'max +15%']]] },
   backout: { name: 'Back It Out', cost: 1, move: 'out', text: '-6 Pressure. Move out a zone. Inside the Arc only.', tok: [[['press', '-6'], ['out', '']]] },
   protect: { name: 'Protect the Ball', cost: 1, text: '-5 Pressure.', tok: [[['press', '-5']]] },
   pump: { name: 'Pump Fake', cost: 0, lean: true, needsHeat: true, text: 'Only when his Pressure is higher than your Space: add lean.', tok: [[['press', '> Space'], 'then', ['leanRight', 'Lean']]] },
+  setshot: { name: 'Set Shot', cost: 2, lift: 15, text: 'Your maximum shot from where you stand is +15% until you move.', tok: [[['ball', 'max +15%']]] },
   sizeup: { name: 'Size Up', cost: 1, draw: 2, text: 'Draw 2. Free as your first card this beat.', tok: [[['draw', '+2'], ['mom', '0 first']]] },
 };
 

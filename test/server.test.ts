@@ -6,6 +6,8 @@ import type { Milestone } from '../server/milestones.ts';
 import { openEmptyDatabase } from '../server/sqliteFile.ts';
 import { replay } from '../src/analytics/replay.ts';
 import type { GameHeader, LogEntry, UploadBody } from '../src/analytics/log.ts';
+import { recordTutorial, type TutorialRun } from '../src/analytics/tutorialLog.ts';
+import type { TutorialOutcome } from '../src/ui/tutorialObserver.ts';
 import { playRecorded } from './helpers.ts';
 
 const TOKEN = 'secret';
@@ -70,6 +72,42 @@ test('stats aggregate across games of one build', async () => {
   assert.equal(new Set(cardNames).size, cardNames.length, 'one row per card');
   assert.ok(s.cards.length > 0 && s.cards.every((c: { played: number; playable_seen: number }) => c.played <= c.playable_seen));
   assert.ok(s.possessions.reduce((n: number, p: { n: number }) => n + p.n, 0) >= 5);
+});
+
+/* Records a trip through a three-step tutorial that takes a second a step, keeping every version the uploader would send. */
+function recordedTutorial(runId: string, stepsShown: number, outcome: TutorialOutcome | null): TutorialRun[] {
+  const versions: TutorialRun[] = [];
+  let clock = 0;
+  const observer = recordTutorial(
+    { runId, sessionId: 's1', clientId: 'c1', build: 'test', openedBy: 'firstVisit', startedAt: new Date(0).toISOString(), steps: ['One', 'Two', 'Three'] },
+    run => versions.push(run), () => clock += 1000);
+  for (let i = 0; i < stepsShown; i++) observer.onStep(i);
+  if (outcome) observer.onEnd(outcome);
+  return versions;
+}
+const postTutorial = (body: unknown) => request('/api/tutorial', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+test('tutorial runs keep their furthest version and add up to a funnel', async () => {
+  const finished = recordedTutorial('t1', 3, 'finished'), skipped = recordedTutorial('t2', 2, 'skipped'), left = recordedTutorial('t3', 1, null);
+  for (const run of [...finished, ...skipped, ...left]) assert.equal((await postTutorial(run)).status, 200);
+  /* late, older versions must not move a run back */
+  for (const run of [finished[0], finished[2], skipped[1]]) assert.equal((await postTutorial(run)).status, 200);
+
+  const { tutorial } = await getJson('/api/stats?build=test');
+  assert.deepEqual(tutorial.runs, [{ opened_by: 'firstVisit', runs: 3, finished: 1, skipped: 1, left_open: 1, avg_seconds_to_finish: 4 }]);
+  assert.deepEqual(tutorial.steps, [
+    { opened_by: 'firstVisit', step: 1, title: 'One', shown: 3, skipped_here: 0, left_here: 1, avg_seconds: 1 },
+    { opened_by: 'firstVisit', step: 2, title: 'Two', shown: 2, skipped_here: 1, left_here: 0, avg_seconds: 1 },
+    { opened_by: 'firstVisit', step: 3, title: 'Three', shown: 1, skipped_here: 0, left_here: 0, avg_seconds: 1 },
+  ]);
+});
+
+test('malformed tutorial runs are rejected', async () => {
+  const [run] = recordedTutorial('t9', 1, null);
+  assert.equal((await postTutorial({ ...run, runId: '../etc' })).status, 400);
+  assert.equal((await postTutorial({ ...run, shownMs: [] })).status, 400, 'nothing shown');
+  assert.equal((await postTutorial({ ...run, shownMs: [0, 1, 2, 3] })).status, 400, 'more shown than there are steps');
+  assert.equal((await postTutorial({ ...run, outcome: 'finished' })).status, 400, 'ended with no time');
 });
 
 test('malformed uploads are rejected', async () => {

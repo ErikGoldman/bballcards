@@ -16,3 +16,7 @@ console.log('Possession outcomes:');
 console.table(s.possessions);
 console.log('Cards (playable_seen counts each playable copy in hand at each decision):');
 console.table(s.cards);
+console.log('Tutorial runs (left_open: the player left in the middle):');
+console.table(s.tutorial.runs);
+console.log('Tutorial steps (how many runs were shown each, and where runs stopped):');
+console.table(s.tutorial.steps);

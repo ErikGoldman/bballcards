@@ -7,7 +7,7 @@ import type { Effect, Forecast, GameEvent, GameState } from '../engine/game.ts';
 import type { DistributiveOmit } from '../types.ts';
 
 /* Bump when the shape of GameHeader or LogEntry changes incompatibly. */
-export const LOG_SCHEMA = 4;
+export const LOG_SCHEMA = 5;
 
 export interface GameHeader {
   schema: number;

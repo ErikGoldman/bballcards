@@ -1,5 +1,7 @@
 /* A guided tour: each step spotlights one part of the screen and explains it in a box beside it. */
 
+import type { TutorialObserver, TutorialOutcome } from './tutorialObserver.ts';
+
 export interface TutorialStep {
   /* what to spotlight: an element's selector, or the area itself when it is not one element */
   target: string | (() => DOMRect);
@@ -65,7 +67,7 @@ function placeBeside(box: HTMLElement, target: DOMRect) {
   box.style.top = spot.top + 'px';
 }
 
-export function runTutorial(steps: TutorialStep[], onEnd: () => void = () => {}): void {
+export function runTutorial(steps: TutorialStep[], observer: TutorialObserver): void {
   if (document.querySelector('.tut')) return;
   const overlay = buildOverlay();
   const part = <E extends HTMLElement = HTMLElement>(cls: string) => overlay.querySelector<E>(cls)!;
@@ -94,19 +96,20 @@ export function runTutorial(steps: TutorialStep[], onEnd: () => void = () => {})
     next.textContent = at === steps.length - 1 ? 'Got it' : 'Next';
     layout();
     next.focus({ preventScroll: true });
+    observer.onStep(at);
   }
-  function end() {
+  function end(outcome: TutorialOutcome) {
     removeEventListener('resize', layout);
     removeEventListener('keydown', skipOnEscape, true);
     overlay.remove();
     unstage();
     markTutorialSeen();
-    onEnd();
+    observer.onEnd(outcome);
   }
-  function skipOnEscape(e: KeyboardEvent) { if (e.key === 'Escape') { e.stopPropagation(); end() } }
+  function skipOnEscape(e: KeyboardEvent) { if (e.key === 'Escape') { e.stopPropagation(); end('skipped') } }
 
-  next.onclick = () => at === steps.length - 1 ? end() : show(at + 1);
-  part('.tut-skip').onclick = end;
+  next.onclick = () => at === steps.length - 1 ? end('finished') : show(at + 1);
+  part('.tut-skip').onclick = () => end('skipped');
   addEventListener('resize', layout);
   addEventListener('keydown', skipOnEscape, true);
   document.body.append(overlay);
