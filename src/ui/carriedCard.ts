@@ -6,6 +6,8 @@ export interface CarriedCard {
   remove(): void;
 }
 
+const SCREEN_EDGE = 8;
+
 /* x and y are where the pointer took hold of it */
 export function carryCard(card: HTMLElement, x: number, y: number): CarriedCard {
   /* A card in the fan is turned and scaled, so its box on screen gives only its centre. */
@@ -20,7 +22,9 @@ export function carryCard(card: HTMLElement, x: number, y: number): CarriedCard 
   /* from the grip to the middle of the card's lower edge, which is what the pointer holds over the court */
   holder.style.setProperty('--to-grip', (gripX - width / 2) + 'px ' + (gripY - height) + 'px');
   holder.append(copy); document.body.append(holder);
-  const follow = (toX: number, toY: number) => { holder.style.transform = 'translate(' + (toX - gripX) + 'px,' + (toY - gripY) + 'px)' };
+  /* Taken low on the screen, the whole card still has to be readable. */
+  const lowest = () => innerHeight - height - SCREEN_EDGE;
+  const follow = (toX: number, toY: number) => { holder.style.transform = 'translate(' + (toX - gripX) + 'px,' + Math.min(toY - gripY, lowest()) + 'px)' };
   follow(x, y);
   return { follow, setArmed: armed => holder.classList.toggle('armed', armed), remove: () => holder.remove() };
 }

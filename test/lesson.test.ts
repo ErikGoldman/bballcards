@@ -53,23 +53,25 @@ test('what the coach says about the lesson is true of the game', () => {
   /* true of the game at the step whose text has the phrase */
   const CLAIMS: Record<string, (game: Game) => boolean> = {
     'at 0%': game => game.forecast().pct === 0,
-    'take 3 of your Space': game => game.forecast().lose === 3,
+    'Space is now 5': game => game.state.p!.space === 5,
+    'percentage to 30%': game => game.forecast().pct === 30,
+    'Pressure is now 0': game => game.pressLeft() === 0,
+    'all of your Space is safe': game => game.forecast().lose === 0,
+    'percentage to 45%': game => game.forecast().pct === 45,
     'takes half your Space': game => game.forecast().lose === Math.ceil(game.state.p!.space / 2),
     'only worth 2 points': () => T.pts.Mid === 2 && T.pts.Paint === 2,
-    'a shot is worth 3': game => game.forecast().pts === 3,
-    'free right now': game => { const { cost, spend, offBalance } = game.effectOf('drive'); return !cost && !spend && offBalance < 0 },
+    'made basket is worth 3': game => game.forecast().pts === 3,
+    'It’s free': game => { const { cost, spend, offBalance } = game.effectOf('drive'); return !cost && !spend && offBalance < 0 },
     '60% chance': game => game.forecast().pct === 60,
-    'up to 80%': game => game.forecast().cap === 80,
-    'costs 2 energy': game => game.costOf('crossover') === 2,
-    'Reaching In': game => game.state.p!.look.id === 'reach',
-    '75%!': game => game.forecast().pct === 75,
-    '5 Space his Pressure will take': game => game.forecast().lose === 5,
+    'as high as 80%': game => game.forecast().cap === 80,
+    'cost 2 energy': game => game.costOf('crossover') === 2,
+    'Reach In': game => game.state.p!.look.id === 'reach',
     'adds up to 100%': game => { const p = game.state.p!; return T.base[p.zone] + T.per * p.space + T.offBalance === 100 && p.offBalance },
-    'capped at 80%': game => { const f = game.forecast(); return f.pct === 80 && f.cap === 80 },
+    'maximum of 80%': game => { const f = game.forecast(); return f.pct === 80 && f.cap === 80 },
     '90%, and no Pressure left': game => game.forecast().pct === 90 && game.pressLeft() === 0,
   };
   takeLesson(lesson, at => {
-    const step = lesson.steps[at], text = step.body.replace(/<[^>]+>/g, '');
+    const step = lesson.steps[at], text = step.body;
     for (const [phrase, holds] of Object.entries(CLAIMS)) if (text.includes(phrase)) { said.add(phrase); assert.ok(holds(lesson.game), step.title + ': ' + phrase) }
     for (const figure of text.match(/\d+%/g) ?? []) assert.ok(Object.keys(CLAIMS).some(phrase => phrase.includes(figure) && text.includes(phrase)), step.title + ': ' + figure + ' is not checked');
   });

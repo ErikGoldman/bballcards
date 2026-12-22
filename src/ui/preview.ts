@@ -17,8 +17,12 @@ export interface Readout {
   /* the way he tips, or last tipped */
   side: Side;
   pct: number;
-  /* the shot's ceiling */
+  /* the shot's ceiling, and the part of it a lift added */
   cap: number;
+  lift: number;
+  /* points on the shot from earlier misses, and off it from Close Out */
+  due: number;
+  close: number;
 }
 
 /* One thing that would happen. text is a short plain-text label, such as "+5 Space". */
@@ -31,7 +35,7 @@ export type Change =
 /* What a card, End beat or Shoot would do. */
 export interface Preview {
   after: Readout;
-  /* where both players would stand */
+  /* where both players would stand, apart from any change in Space: its number says that better, and figures a step apart only overlap */
   pose: Snap;
   changes: Change[];
 }
@@ -48,7 +52,7 @@ export function readout(game: Game): Readout {
   const p = game.state.p;
   if (!p) throw new Error('No possession in progress');
   const f = game.forecast();
-  return { energy: p.energy, space: p.space, kept: f.steal ? 0 : f.space, pressLeft: game.pressLeft(), zone: p.zone, offBalance: p.offBalance, side: p.side, pct: f.pct, cap: f.cap };
+  return { energy: p.energy, space: p.space, kept: f.steal ? 0 : f.space, pressLeft: game.pressLeft(), zone: p.zone, offBalance: p.offBalance, side: p.side, pct: f.pct, cap: f.cap, lift: p.lift, due: f.due, close: game.closeOn() ? T.close : 0 };
 }
 
 const ZONE_PHRASE: Record<Zone, string> = { Arc: 'to the Arc', Mid: 'to Mid', Paint: 'to the Paint' };
@@ -71,12 +75,14 @@ function changesBetween(now: Readout, after: Readout, drawn: number): Change[] {
 function warningsFor(game: Game, id: CardId, now: Readout, after: Readout): string[] {
   const card = CARDS[id], effect = game.effectOf(id), warnings: string[] = [];
   if (card.doubles && !effect.gain && !effect.lost) warnings.push('No Space made this phase to double');
-  if (effect.lost) warnings.push('Sag Off takes ' + effect.lost + ' of the Space');
-  if (card.offBalance && now.offBalance) warnings.push('He is already off-balance');
+  if (card.offBalance && now.offBalance) warnings.push('The defender is already off-balance');
   if (card.clears && !effect.relief) warnings.push('No Pressure to clear');
   if (card.lift && after.zone === now.zone && after.cap === now.cap) warnings.push('Your maximum here is already raised');
   return warnings;
 }
+
+/* Off-balance either way is the same status, so a change of side is left out too. */
+const poseAfter = (now: Snap, after: Snap): Snap => ({ ...after, space: now.space, offBalance: after.offBalance && (now.offBalance ?? after.offBalance) });
 
 /* null when the card cannot be played, or there is no such card. The fork has its own fixed rng and no recorder,
    so previewing never consumes a real draw or logs an action. */
@@ -86,13 +92,13 @@ export function previewCard(game: Game, i: number): CardPreview | null {
   fork.playCard(i);
   const now = readout(game), after = readout(fork);
   const drawn = fork.state.p!.hand.length - (hand.length - 1);
-  return { after, pose: fork.snap()!, changes: changesBetween(now, after, drawn), warnings: warningsFor(game, hand[i], now, after) };
+  return { after, pose: poseAfter(game.snap()!, fork.snap()!), changes: changesBetween(now, after, drawn), warnings: warningsFor(game, hand[i], now, after) };
 }
 
-/* His Pressure settling. Read from the forecast, since ending the beat on a fork would make up a look and a hand. */
+/* The Pressure settling. Read from the forecast, since ending the beat on a fork would make up a look and a hand. */
 function previewSettling(game: Game): Preview {
-  const f = game.forecast(), pose = { ...game.snap()!, space: f.space }, after = { ...readout(game), space: f.space };
-  if (f.steal) return { after, pose, changes: [{ kind: 'steal', text: 'He steals the ball' }] };
+  const f = game.forecast(), pose = game.snap()!, after = { ...readout(game), space: f.space };
+  if (f.steal) return { after, pose, changes: [{ kind: 'steal', text: 'The defender steals the ball' }] };
   return { after, pose, changes: f.lose ? [{ kind: 'space', amount: -f.lose, text: signed(-f.lose) + ' Space' }] : [] };
 }
 

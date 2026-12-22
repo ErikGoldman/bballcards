@@ -7,7 +7,7 @@ import { possessionInPlay, previewEndBeat, previewShoot } from './preview.ts';
 import type { PlayerAction, Session } from './session.ts';
 
 const outOfMoves = (game: Game, p: Possession) => p.energy === 0 || !p.hand.some((_, i) => game.canPlay(i).ok);
-const shotOutcome = (f: Forecast) => f.steal ? 'He steals it first' : f.futile ? 'A ' + f.pts + ' cannot win it' : f.pct + '% for ' + f.pts;
+const shotOutcome = (f: Forecast) => f.steal ? 'Defender steals it' : f.futile ? 'A ' + f.pts + ' cannot win it' : f.pct + '% for ' + f.pts;
 
 export function renderActionButtons(session: Session): void {
   const { game } = session;

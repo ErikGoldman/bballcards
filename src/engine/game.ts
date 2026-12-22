@@ -210,17 +210,22 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     const lost = Math.min(p.absorb, gain);
     return { space: gain - lost - spendOf(id), gain: gain - lost, lost, relief: dg, cost: costOf(id), spend: spendOf(id), offBalance, costUp: reachInTax(id), spendUp: bodyUpTax(id) };
   }
+  function driveNeeds(id: CardId) {
+    const tax = bodyUpTax(id);
+    if (cur().offBalance) return 'Needs ' + tax + ' Space';
+    return 'Needs ' + spendOf(id) + ' Space' + (tax ? ', or ' + tax + ' and off-balance' : ' or off-balance');
+  }
   function canPlay(i: number): PlayCheck {
     const p = S.p; if (S.phase !== 'play' || !p) return { ok: false, reason: 'Not now' };
     const id = p.hand[i]; const c = id === undefined ? undefined : CARDS[id];
     if (id === undefined || !c) return { ok: false, reason: 'No card' };
     if (costOf(id) > p.energy) return { ok: false, reason: 'Not enough energy' };
-    if (c.use && !p.offBalance) return { ok: false, reason: 'He is not off-balance' };
-    if (c.needsHeat && pressLeft() <= p.space) return { ok: false, reason: 'His Pressure must be higher than your Space' };
-    if (c.move === 'in' && p.look.id === 'wall') return { ok: false, reason: 'He walled off the lane', byLook: true };
-    if (c.spend && p.space < spendOf(id)) return { ok: false, reason: 'Needs ' + spendOf(id) + ' Space' };
+    if (c.use && !p.offBalance) return { ok: false, reason: 'Needs off-balance' };
+    if (c.needsHeat && pressLeft() <= p.space) return { ok: false, reason: 'Needs Pressure higher than your Space' };
+    if (c.move === 'in' && p.look.id === 'wall') return { ok: false, reason: 'Blocked by Wall Up', byLook: true };
+    if (c.spend && p.space < spendOf(id)) return { ok: false, reason: driveNeeds(id) };
     if (c.move === 'in' && p.zone === 'Paint') return { ok: false, reason: 'Already in the Paint' };
-    if (c.move === 'out' && p.zone === 'Arc') return { ok: false, reason: 'Only inside the Arc' };
+    if (c.move === 'out' && p.zone === 'Arc') return { ok: false, reason: 'Already at the Arc' };
     return { ok: true };
   }
   function playCard(i: number) {
@@ -233,7 +238,7 @@ export function createGame(rng: Rng, saved?: GameState): Game {
     if (e.lost) bits.push(e.lost + ' lost to Sag Off');
     if (e.spend) bits.push('-' + e.spend + ' Space');
     if (e.relief) bits.push('-' + e.relief + ' Pressure');
-    if (e.offBalance > 0 && !wasOffBalance) bits.push('he is off-balance');
+    if (e.offBalance > 0 && !wasOffBalance) bits.push('defender off-balance');
     if (e.offBalance < 0) bits.push('off-balance removed');
     if (c.lift) bits.push('maximum +' + c.lift + '%');
     if (c.draw) { const k = drawN(c.draw); bits.push('Draw ' + k) }
@@ -269,9 +274,9 @@ export function createGame(rng: Rng, saved?: GameState): Game {
   function resolveBeat() {
     const p = cur(), f = forecast();
     if (!p.look.press) return false;
-    if (f.steal) { emit({ t: 'intent', kind: 'reach', res: 'turnover' }, 'Stolen! You did not clear his Pressure and had no Space to give up.'); return true }
-    if (!f.held) { p.space = f.space; emit({ t: 'intent', kind: 'bodyup', res: 'push' }, 'His Pressure gets to you: you lose ' + f.lose + ' Space.') }
-    else emit({ t: 'intent', kind: 'reach', res: 'ok' }, 'You cleared his Pressure.');
+    if (f.steal) { emit({ t: 'intent', kind: 'reach', res: 'turnover' }, 'Stolen! You did not clear the Pressure and had no Space to give up.'); return true }
+    if (!f.held) { p.space = f.space; emit({ t: 'intent', kind: 'bodyup', res: 'push' }, 'The Pressure gets to you: you lose ' + f.lose + ' Space.') }
+    else emit({ t: 'intent', kind: 'reach', res: 'ok' }, 'You cleared the Pressure.');
     return false;
   }
   const dueFromMiss = (pct: number) => Math.round(pct * T.dueShare);

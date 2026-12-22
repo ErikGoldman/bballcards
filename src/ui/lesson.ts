@@ -11,7 +11,7 @@ export type LessonSubject = 'middle' | 'court' | 'yourStats' | 'pressure' | 'met
 
 export type LessonStep = {
   title: string;
-  /* trusted HTML */
+  /* plain text; the coach marks the game's own words in it */
   body: string;
 } & (
   /* shot: the chance to score once it is done, or for the shot itself, the chance it was taken at */
@@ -26,27 +26,28 @@ const play = (card: CardId): TaughtAction => ({ t: 'play', card });
 
 /* An idea is explained first, beside the thing it is about, and the next step has the player use it. */
 const TAUGHT: LessonStep[] = [
-  read('middle', 'Tutorial', 'Welcome to Iso Night! Learn how to play with one practice possession.', 'Start'),
+  read('middle', 'Tutorial', 'Welcome to Iso Night, a 1v1 basketball deckbuilder game! Let’s play your first possession.', 'Start'),
   { about: 'meter', button: 'Next', fillsMeter: true, title: 'Fill your shot meter',
-    body: 'The goal is to create <b>Space</b> from your defender. Space fills up this meter, which is your chance to make the shot. Then you take the shot!' },
-  read('yourStats', 'Make some Space', 'You have no Space yet, and your shot is at 0%. Let’s make some Space to improve it.'),
-  ask(play('crossover'), 30, 'Play Crossover', 'Pick up <b>Crossover</b> and put it on the court. It makes Space, with extra for being your first card, and knocks him off-balance.'),
-  read('pressure', 'His Pressure', '<b>Pressure</b> comes from your defender, and he brings more every phase. Clear it before the phase ends and before you shoot, or he takes half your Space. If you have no Space, he steals the ball!'),
-  ask(play('protect'), 45, 'Clear the Pressure', 'His Pressure is about to take 3 of your Space. Play <b>Protect the Ball</b> to clear it.'),
-  read('court', 'Closer or further', 'Some cards move you closer to the hoop, and some further away. Closer shots are more likely to go in, but are only worth 2 points. From out here, a shot is worth 3.'),
-  ask(play('drive'), 60, 'Move closer', 'Play <b>Drive</b> to move in. It’s free right now, but it removes his <b>off-balance</b> status.'),
-  ask({ t: 'endBeat' }, 45, 'Shoot or wait?', 'You have a 60% chance to make this shot, but from here you could get it up to 80%. <b>End the phase</b> to refill your energy and draw new cards.'),
-  ask(play('crossover'), 75, 'He is back', 'New phase, new Pressure, new trick: he is <b>Reaching In</b>, so Crossover costs 2 energy. It is still your best first card. Play it.'),
-  read('meter', 'Read your meter', '75%! Grey is where you stand, teal is your Space and pink is him being off-balance. The <b>red stripes</b> are 5 Space his Pressure will take, so they don’t count towards your shot.'),
-  ask(play('protect'), 80, 'Clear it again', 'Play <b>Protect the Ball</b> so that all of your Space counts.'),
-  read('maximum', 'Your maximum', 'Your shot now adds up to 100%, but from mid-range it is capped at 80%. The <b>dotted line</b> marks your maximum.'),
-  ask(play('drive'), 90, 'Raise your maximum', '<b>Drive</b> closer to the basket to increase your maximum.'),
-  ask({ t: 'shoot' }, 90, 'Take the shot', '90%, and no Pressure left. <b>Shoot!</b>'),
+    body: 'The goal of the game is to create Space from your defender. Space fills up the shot meter, which is your chance to make the shot. When you’re ready, hit the Shoot button to let it fly!' },
+  read('yourStats', 'Make some Space', 'You start with zero Space, so your shot chance is at 0%. Let’s make some Space to increase our odds.'),
+  ask(play('crossover'), 30, 'Play Crossover', 'Pick up Crossover and put it on the court. It makes Space, with extra for being your first card, and knocks your defender off-balance.'),
+  read('yourStats', 'You made Space', 'Your Space is now 5 and the defender is off-balance, which has moved your shot percentage to 30%.'),
+  read('pressure', 'Pressure', 'Pressure comes from your defender, who brings more each phase. Clear it before the phase ends, or the defender takes half your Space. If you have no Space, the defender steals the ball!'),
+  ask(play('protect'), 45, 'Clear the Pressure', 'Play Protect the Ball to clear the defender’s Pressure.'),
+  read('pressure', 'Pressure cleared', 'The defender’s Pressure is now 0, so all of your Space is safe. That moved your shot percentage to 45%.'),
+  read('court', 'Closer or further', 'Some cards move you closer to the hoop, and others further away. Closer shots are more likely to go in, but are only worth 2 points. At your current position, a made basket is worth 3.'),
+  ask(play('drive'), 60, 'Move closer', 'Play Drive to move in. It’s free, but it removes the defender’s off-balance status.'),
+  ask({ t: 'endBeat' }, 45, 'Shoot or wait?', 'You have a 60% chance to make this shot, but at this position you can get it as high as 80%. End the phase to refill your energy and draw new cards.'),
+  ask(play('crossover'), 75, 'A new phase', 'The defender brings new Pressure and a new trick: Reach In, which makes Crossover cost 2 energy. It is still your best first card. Play it.'),
+  ask(play('protect'), 80, 'Clear it again', 'Play Protect the Ball to clear the Pressure and make all of your Space count.'),
+  read('maximum', 'Your maximum', 'Your shot now adds up to 100%, but mid-range shots have a maximum of 80%. The dotted line marks your maximum.'),
+  ask(play('drive'), 90, 'Raise your maximum', 'Drive closer to the basket to increase your maximum shot percentage.'),
+  ask({ t: 'shoot' }, 90, 'Take the shot', '90%, and no Pressure left. Shoot!'),
 ];
 
 const FINISH: Record<TutorialOpener, LessonStep> = {
-  firstVisit: read('middle', 'Bucket!', 'Now the real game: try to get ' + T.target + ' points in ' + T.poss + ' possessions.', 'Play'),
-  helpButton: read('middle', 'Bucket!', 'That’s how it’s done. Your game is just as you left it.', 'Back to my game'),
+  firstVisit: read('middle', 'Swish!', 'Now let’s play a real game and see how you do. Try to score ' + T.target + ' points using your ' + T.poss + ' possessions.', 'Play'),
+  helpButton: read('middle', 'Swish!', 'That’s how it’s done. Your game is just as you left it.', 'Back to my game'),
 };
 
 export const lessonSteps = (openedBy: TutorialOpener): LessonStep[] => [...TAUGHT, FINISH[openedBy]];
@@ -75,7 +76,7 @@ function askFor(step: LessonStep): string {
   }
 }
 
-/* The game as it would be with this much Space and his Pressure cleared, for filling the meter without playing anything. */
+/* The game as it would be with this much Space and the Pressure cleared, for filling the meter without playing anything. */
 export function withSpace(game: Game, space: number): Game {
   const copy = game.fork(), p = copy.state.p!;
   p.space = space; p.guard = p.look.press;

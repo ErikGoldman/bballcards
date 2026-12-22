@@ -15,10 +15,10 @@ export interface FanSize {
   /* the card at full size, as it is when raised */
   cardWidth: number;
   cardHeight: number;
+  /* the size of a card at rest, as a share of the raised one's */
+  restScale: number;
 }
 
-/* Cards at rest are a little smaller than the raised one. */
-export const REST_SCALE = .9;
 /* of a resting card's width, when there is room to spare */
 const WIDEST_STEP = .8;
 const DEGREES_PER_CARD = 4, WIDEST_ANGLE = 9;
@@ -31,10 +31,10 @@ const radians = (degrees: number) => degrees * Math.PI / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 function atRest(count: number, size: FanSize): CardPose[] {
-  const cardWidth = size.cardWidth * REST_SCALE, middle = (count - 1) / 2;
+  const cardWidth = size.cardWidth * size.restScale, middle = (count - 1) / 2;
   const tilt = middle ? Math.min(DEGREES_PER_CARD, WIDEST_ANGLE / middle) : 0;
   /* the outer cards lean out by this much at the top */
-  const overhang = size.cardHeight * REST_SCALE * Math.sin(radians(tilt * middle));
+  const overhang = size.cardHeight * size.restScale * Math.sin(radians(tilt * middle));
   const step = middle ? Math.min(cardWidth * WIDEST_STEP, (size.width - cardWidth - 2 * overhang) / (count - 1)) : 0;
   /* the point below the screen the cards turn about */
   const radius = tilt ? step / Math.sin(radians(tilt)) : 0;
@@ -46,7 +46,7 @@ function atRest(count: number, size: FanSize): CardPose[] {
 export function fanOut(count: number, raised: number, size: FanSize): FanPlace[] {
   const rest = atRest(count, size);
   if (raised < 0 || raised >= count) return rest.map(pose => ({ hit: pose, shown: pose }));
-  const edge = size.width / 2, half = size.cardWidth / 2, restHalf = half * REST_SCALE;
+  const edge = size.width / 2, half = size.cardWidth / 2, restHalf = half * size.restScale;
   const x = clamp(rest[raised].x, half - edge, edge - half);
   /* A card shows its left side, so the ones to the right have to come out from under the raised card. */
   const clearOfRaised = raised + 1 < count ? Math.max(0, x + half - TUCK - (rest[raised + 1].x - restHalf)) : 0;

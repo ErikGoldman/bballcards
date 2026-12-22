@@ -39,6 +39,7 @@ export function createFlatView(parts: ViewParts): View {
     const next = ghost && spots(ghost), moves = !!next && next.meX !== now.meX;
     meGhost.hidden = path.hidden = !moves;
     himGhost.hidden = !next || (next.himX === now.himX && ghost!.offBalance === from.offBalance);
+    me.classList.toggle('faded', !meGhost.hidden); him.classList.toggle('faded', !himGhost.hidden);
     if (!next) return;
     setX(meGhost, next.meX); putHim(himGhost, ghost!, next.himX);
     path.classList.toggle('out', next.meX < now.meX);

@@ -58,7 +58,7 @@ function pressureView(now: Readout, next: Readout, total: number): StatView {
   /* Pressure left and no Space at risk means the preview is the beat settling: he has taken his share, so say what that was. */
   const settled = next.pressLeft > 0 && next.kept === next.space, note = threat(settled ? now : next);
   return { value: String(now.pressLeft), of: total ? String(total) : undefined, next: changed(now.pressLeft, next.pressLeft), good: next.pressLeft < now.pressLeft, note, state: note ? 'danger' : 'clear',
-    aria: 'His Pressure: ' + now.pressLeft + ' left of ' + total + '. ' + note };
+    aria: 'The defender\u2019s Pressure: ' + now.pressLeft + ' left of ' + total + '. ' + note };
 }
 const spaceView = (now: Readout, next: Readout): StatView => ({
   value: String(now.space), next: changed(now.space, next.space), good: next.space > now.space, note: '', aria: 'Your Space: ' + now.space });
@@ -67,7 +67,7 @@ const shotView = (now: Readout, next: Readout): StatView => ({
 /* A status rather than a stat: there is nothing to show unless he has it or is about to. */
 function offBalanceView(now: Readout, next: Readout): StatView {
   const state = next.offBalance === now.offBalance ? (now.offBalance ? 'on' : 'absent') : next.offBalance ? 'coming' : 'going';
-  const aria = { on: 'He is off-balance', absent: '', coming: 'He would be off-balance', going: 'Off-balance would be removed' }[state];
+  const aria = { on: 'The defender is off-balance', absent: '', coming: 'The defender would be off-balance', going: 'Off-balance would be removed' }[state];
   return { value: 'Off-balance', note: '+' + T.offBalance + '% shot', state, aria };
 }
 const energyView = (now: Readout, next: Readout): StatView => ({
@@ -78,7 +78,7 @@ export function createCourtStatus({ labels, energy, reducedMotion, onTip }: Cour
   const stat = (host: HTMLElement, key: StatKey, cls: string, icon: string, name: string) => { const s = buildStat(key, cls, icon, name, root => onTip(key, root)); host.append(s.root); return s };
   const stats = {
     space: stat(labels.me, 'space', 'main', IC.sep, 'Your Space'), shot: stat(labels.me, 'shot', 'strip', '', 'Shot'),
-    press: stat(labels.him, 'press', 'main', IC.press, 'His Pressure'), offBalance: stat(labels.him, 'offBalance', 'strip', IC.offBalance, ''),
+    press: stat(labels.him, 'press', 'main', IC.press, 'Pressure'), offBalance: stat(labels.him, 'offBalance', 'strip', IC.offBalance, ''),
     energy: stat(energy, 'energy', 'tile', IC.mom, 'Energy'),
   };
   let lastSpace = { possNo: -1, space: 0 };

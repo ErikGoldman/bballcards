@@ -2,6 +2,7 @@
    The lesson itself is in lesson.ts. */
 import { $ } from './dom.ts';
 import type { Game } from '../engine/game.ts';
+import { markKeywords } from './keywords.ts';
 import { createLesson, withSpace, type Lesson, type LessonStep, type LessonSubject } from './lesson.ts';
 import { placePopup, type Box } from './popupPlace.ts';
 import type { Session } from './session.ts';
@@ -114,7 +115,7 @@ export function createTutorial(reducedMotion: boolean, observe: ObserveTutorial,
   function speak(current: Run) {
     const step = currentStep(current), reading = 'button' in step;
     $('#lesson-count').textContent = (current.lesson.at + 1) + ' / ' + current.lesson.steps.length;
-    coach.innerHTML = '<h2>' + step.title + '</h2><p>' + step.body + '</p>' + (reading ? '<button class="big go">' + step.button + '</button>' : '');
+    coach.innerHTML = '<h2>' + step.title + '</h2><p>' + markKeywords(step.body) + '</p>' + (reading ? '<button class="big go">' + step.button + '</button>' : '');
     coach.classList.toggle('asking', !reading); coach.classList.toggle('in-middle', step.about === 'middle');
     spot.classList.toggle('none', step.about === 'middle');
     shade.hidden = !reading;

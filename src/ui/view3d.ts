@@ -12,7 +12,7 @@ import type { View, ViewParts } from './view.ts';
 
 /* room between the higher head and the labels, in metres */
 const HEADROOM = .15;
-/* how much of the players is left where they stand while a move is previewed: their ghosts would run into them otherwise */
+/* how much of a player is left where they stand while their ghost shows, or the two would run into each other */
 const LEFT_BEHIND = .16;
 const SWAY_SPEED = .006;
 /* the moment the dribble and the sway are frozen at under reduced motion: the ball at hand height */
@@ -70,9 +70,9 @@ export function create3dView(parts: ViewParts, R: THREE.WebGLRenderer): View {
   }
 
   function previewPose(next: Pose | null) {
-    const moves = !!next && ghosts.show(P, next);
     if (!next) ghosts.hide();
-    me.fade(moves ? LEFT_BEHIND : 1); him.fade(moves ? LEFT_BEHIND : 1); ball.visible = ballShadow.visible = !moves;
+    const ghosted = next ? ghosts.show(P, next) : { me: false, him: false };
+    me.fade(ghosted.me ? LEFT_BEHIND : 1); him.fade(ghosted.him ? LEFT_BEHIND : 1); ball.visible = ballShadow.visible = !ghosted.me;
   }
 
   /* animation queue */

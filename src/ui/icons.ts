@@ -1,5 +1,3 @@
-import type { TokenIcon } from '../engine/rules.ts';
-
 const sv = (d: string) => '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 
 export const IC = {
@@ -14,4 +12,4 @@ export const IC = {
   offBalance:sv('<circle cx="17" cy="6" r="2.5"/><path d="M15.5 8.5L10 19M5 21h10"/>'),
   guard: sv('<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>'),
   press: sv('<path d="M3 14h9l3-3h5l-2 3 2 3h-5l-3-3"/><path d="M4 9l2 1.5M5 19l2-1.5"/>'),
-} satisfies Record<TokenIcon, string> & Record<string, string>;
+} satisfies Record<string, string>;

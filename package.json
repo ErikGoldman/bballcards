@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@fontsource/bangers": "^5.3.1",
+    "@fontsource/racing-sans-one": "^5.3.1",
     "three": "^0.128.0"
   },
   "devDependencies": {

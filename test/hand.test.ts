@@ -27,7 +27,7 @@ test('a new beat replaces every card, even with the same hand', () => {
   assert.deepEqual(placesBefore(held('0:1', 0, 'drive', 'spin'), held('0:2', 0, 'drive', 'spin'), null), [null, null]);
 });
 
-const PHONE = { width: 314, cardWidth: 136, cardHeight: 188 }, DESKTOP = { width: 1250, cardWidth: 206, cardHeight: 252 };
+const PHONE = { width: 314, cardWidth: 136, cardHeight: 188, restScale: .9 }, DESKTOP = { width: 1250, cardWidth: 206, cardHeight: 252, restScale: .9 };
 
 test('the fan is symmetric, tilts outwards and is highest in the middle', () => {
   const poses = fanOut(5, -1, DESKTOP).map(p => p.shown);

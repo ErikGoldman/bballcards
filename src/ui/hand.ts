@@ -2,10 +2,10 @@
    It reports which card is highlighted, held, played or refused, and is told what is in the hand. */
 import { CARDS, type CardId } from '../engine/rules.ts';
 import type { Game, PlayCheck } from '../engine/game.ts';
-import { cardFace, nowLine } from './cardFace.ts';
+import { cardFace, lookNotes, nowLine } from './cardFace.ts';
 import { cardIndexAt, listenForCards } from './cardInput.ts';
 import { shake } from './dom.ts';
-import { fanOut, REST_SCALE, type CardPose } from './fan.ts';
+import { fanOut, type CardPose } from './fan.ts';
 import { placesBefore, type HeldCards } from './handChange.ts';
 import { RESTING, type Hold, type PickUp } from './pickUp.ts';
 import type { Box } from './popupPlace.ts';
@@ -53,12 +53,12 @@ const setPose = (el: HTMLElement, pose: CardPose, scale: number) => {
 };
 
 function printCard({ id, card }: HeldCard, game: Game, i: number, check: PlayCheck) {
-  const preview = previewCard(game, i);
-  const outcome = check.ok ? ['Now: ' + nowLine(preview!), ...preview!.warnings] : ['Cannot be played: ' + check.reason];
+  const preview = previewCard(game, i), effect = game.effectOf(id);
+  const outcome = check.ok ? [...lookNotes(effect), 'Now: ' + nowLine(preview!), ...preview!.warnings] : ['Cannot be played: ' + check.reason];
   card.classList.toggle('off', !check.ok);
   card.setAttribute('aria-disabled', String(!check.ok));
   card.setAttribute('aria-label', CARDS[id].name + '. ' + CARDS[id].text + ' ' + outcome.join('. ') + '.');
-  setHTML(card, cardFace(id, { effect: game.effectOf(id), check }));
+  setHTML(card, cardFace(id, { effect, check }));
 }
 
 const DEAL = { duration: 320, stagger: 55 }, LEAVE = 260;
@@ -79,9 +79,11 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
   }
   function showHighlight() { layOut(); hooks.onHighlight(highlighted()) }
 
+  /* The stylesheet's, since it goes with the size of the cards in each tier. */
+  const restScale = () => parseFloat(getComputedStyle(el).getPropertyValue('--rest-scale'));
   function fanWith(raised: number) {
     const { offsetWidth: cardWidth, offsetHeight: cardHeight } = cards[0].stand;
-    return fanOut(cards.length, raised, { width: el.clientWidth, cardWidth, cardHeight });
+    return fanOut(cards.length, raised, { width: el.clientWidth, cardWidth, cardHeight, restScale: restScale() });
   }
   /* Worked out rather than measured, since the card may still be on its way up, or carried off. */
   function raisedBox(i: number): Box {
@@ -90,13 +92,13 @@ export function createHand(el: HTMLElement, court: HTMLElement, reducedMotion: b
   }
   function layOut() {
     if (!cards.length) return;
-    const raised = isAway(hold()) ? -1 : highlighted();
+    const raised = isAway(hold()) ? -1 : highlighted(), atRest = restScale();
     fanWith(raised).forEach((place, i) => {
       const { slot, hit, stand } = cards[i];
       slot.classList.toggle('raised', i === raised);
       slot.style.zIndex = String(i === raised ? cards.length : i);
-      setPose(hit, place.hit, REST_SCALE);
-      setPose(stand, place.shown, i === raised ? 1 : REST_SCALE);
+      setPose(hit, place.hit, atRest);
+      setPose(stand, place.shown, i === raised ? 1 : atRest);
     });
   }
 

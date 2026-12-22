@@ -12,9 +12,8 @@ import type { Box } from './popupPlace.ts';
 import { possessionInPlay, previewCard, type Preview } from './preview.ts';
 import { freePlay, type PlayerAction, type Session } from './session.ts';
 import { createSheets } from './sheets.ts';
-import { renderShotMeter } from './shotMeter.ts';
-import { playersArea } from './stageArea.ts';
-import { cardNoteHTML, refusalHTML, tipHTML, type TipTopic } from './tips.ts';
+import { createShotMeter } from './shotMeter.ts';
+import { cardTroubleHTML, refusalHTML, tipHTML, type TipTopic } from './tips.ts';
 import { renderBeats, renderScore } from './topBar.ts';
 import { createTutorial, tutorialSeen } from './tutorial.ts';
 import type { ObserveTutorial } from './tutorialObserver.ts';
@@ -26,7 +25,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   /* the game on screen, and the player's own, which is another one while the tutorial runs */
   let session = freePlay(newGame()), own = session;
   /* highlighted is the card in the hand to preview, -1 for none */
-  let highlighted = -1, holding = false, busy = false;
+  let highlighted = -1, busy = false;
   /* put off until the events being shown are over */
   let postponed: (() => void) | null = null;
   /* the open tip and what was tapped for it */
@@ -37,6 +36,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
   const view = createView({ stage: $('#stage'), panel: $('#side'), reducedMotion });
   const popup = createPopup(reducedMotion);
   const courtStatus = createCourtStatus({ labels: view.labels, energy: $('#energy'), reducedMotion, onTip: showTip });
+  const shotMeter = createShotMeter($('#shot'), meter => showTip('shot', meter));
   const sheets = createSheets(reducedMotion, {
     onNextPossession: () => act(() => session.game.next()),
     onPlayAgain: () => act(() => { session = own = freePlay(newGame()); return session.game.start() }),
@@ -49,7 +49,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     /* The card is highlighted at this point, so the popup already gives the reason. */
     onRefused: i => { const verdict = session.check({ t: 'play', i }); popup.stress(); if (!verdict.ok) announce(verdict.reason) },
     onHighlight: i => { if (i === highlighted) return; highlighted = i; if (!busy) renderHighlight() },
-    onHold: hold => { holding = !!hold; markCourt($('#app'), $('#stage'), hold); if (!busy) renderPopup() },
+    onHold: hold => markCourt($('#app'), $('#stage'), hold),
   });
 
   function showTip(topic: TipTopic, anchor: HTMLElement) {
@@ -58,10 +58,9 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     announce($('#popup').textContent!);
   }
   function closeTip() { if (tip) { tip = null; renderPopup() } }
-  /* The coach says what the card it asks for does, so the popup waits until the card is picked up. */
-  const coachSpeaksForHighlighted = () => !holding && session.wants({ t: 'play', i: highlighted });
   function renderPopup() {
-    if (highlighted >= 0 && possessionInPlay(session.game) && !coachSpeaksForHighlighted()) popup.show(cardNoteHTML(session.game, highlighted, checkHighlighted()), hand.raisedBox(highlighted), [playersArea($('#stage'))]);
+    const trouble = highlighted >= 0 && possessionInPlay(session.game) ? cardTroubleHTML(session.game, highlighted, checkHighlighted()) : '';
+    if (trouble) popup.show(trouble, hand.raisedBox(highlighted));
     else if (tip) popup.show(tip.html, tip.anchor);
     else popup.hide();
   }
@@ -73,10 +72,9 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
     return pointedAction && previewAction(session.game, pointedAction);
   }
 
-  const drawShotMeter = (shown: Game, preview: Preview | null) => renderShotMeter($('#shot'), shown, preview, meter => showTip('shot', meter));
   function renderReadouts() {
     const { game } = session, preview = previewHighlighted();
-    renderBeats(game, rule => showTip('rule', rule)); courtStatus.render(game, preview); drawShotMeter(game, preview); view.ghost(preview && preview.pose);
+    renderBeats(game, rule => showTip('rule', rule)); courtStatus.render(game, preview); shotMeter.render(game, preview); view.ghost(preview && preview.pose);
   }
   function renderHighlight() { renderReadouts(); renderPopup() }
   const renderLog = (text: string) => { $('#log').textContent = text };
@@ -135,7 +133,7 @@ export function startApp(newGame: () => Game, observeTutorial: ObserveTutorial):
       if (own.game.state.phase === 'intro') startOwnGame(); else { renderAll(); greetNewBeat() }
     }),
     onReadOn: renderAll,
-    drawMeter: shown => drawShotMeter(shown, null),
+    drawMeter: shown => shotMeter.render(shown, null),
     askedCard: () => hand.raisedBox(session.game.state.p!.hand.findIndex((_, i) => session.wants({ t: 'play', i }))),
   });
 

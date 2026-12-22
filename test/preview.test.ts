@@ -39,8 +39,16 @@ test('a preview matches what playing the card does', () => {
     const predicted = previewCard(game, i);
     game.playCard(i);
     assert.deepEqual(predicted?.after, readout(game), 'seed ' + seed);
-    assert.deepEqual(predicted?.pose, game.snap(), 'seed ' + seed);
   }
+});
+
+test('a preview moves the players only for a new zone or a change of balance', () => {
+  const at = (id: CardId, p: Partial<Possession>) => previewCard(holding(id, { ...p, space: 4 }), 0)!.pose;
+  assert.deepEqual(at('crossover', { offBalance: true, side: 'Left' }), holding('crossover', { offBalance: true, side: 'Left' }).snap(), 'more Space and another tip to the side');
+  assert.equal(at('crossover', {}).offBalance, 'Right');
+  assert.equal(at('snatch', { offBalance: true }).offBalance, null);
+  assert.equal(at('drive', {}).zone, 'Paint');
+  assert.equal(at('drive', {}).space, 4);
 });
 
 test('unplayable cards have no preview', () => {
@@ -83,9 +91,8 @@ test('a preview lists everything each card would do', () => {
 
 test('a preview warns about the parts of a card that would do nothing', () => {
   assert.deepEqual(warnings('hesi', { made: 0 }), ['No Space made this phase to double']);
-  assert.deepEqual(warnings('crossover', { offBalance: true }), ['He is already off-balance']);
+  assert.deepEqual(warnings('crossover', { offBalance: true }), ['The defender is already off-balance']);
   for (const id of ['protect', 'backout', 'spin'] as const) assert.deepEqual(warnings(id, { guard: 9 }), ['No Pressure to clear'], id);
-  assert.deepEqual(warnings('crossover', { absorb: 3 }, 'sag'), ['Sag Off takes 3 of the Space']);
   assert.deepEqual(warnings('setshot', { lift: 15 }), ['Your maximum here is already raised']);
   for (const id of Object.keys(CARDS) as CardId[]) assert.deepEqual(warnings(id, SETUP[id]), [], id + ' has something to do');
 });
@@ -102,7 +109,6 @@ test('no preview depends on which cards would be drawn or on the look to come', 
 test('ending the beat and shooting preview what his Pressure would do', () => {
   for (const preview of [previewEndBeat, previewShoot]) {
     assert.deepEqual(preview(holding('drive', { space: 5 }))!.changes.map(c => c.text), ['-3 Space']);
-    assert.equal(preview(holding('drive', { space: 5 }))!.pose.space, 2);
     const now = readout(holding('drive', { space: 5 }));
     assert.deepEqual(preview(holding('drive', { space: 5 }))!.after, { ...now, space: 2 }, 'only the Space he takes changes: the shot already counts it');
     assert.deepEqual(preview(holding('drive', { space: 0 }))!.changes.map(c => c.kind), ['steal']);
@@ -110,4 +116,12 @@ test('ending the beat and shooting preview what his Pressure would do', () => {
   }
   assert.equal(previewEndBeat(holding('drive', { beat: T.beats })), null);
   assert.ok(previewShoot(holding('drive', { beat: T.beats })));
+});
+
+test('Drive says everything it could be paid with', () => {
+  const reason = (p: Partial<Possession>, look?: LookId) => { const check = holding('drive', { space: 1, ...p }, look).canPlay(0); return check.ok ? '' : check.reason };
+  assert.equal(reason({}), 'Needs 3 Space or off-balance');
+  assert.equal(reason({}, 'body'), 'Needs 5 Space, or 2 and off-balance');
+  assert.equal(reason({ offBalance: true }, 'body'), 'Needs 2 Space');
+  assert.equal(reason({ offBalance: true }), '');
 });

@@ -2,8 +2,8 @@
 import { placePopup, type Box } from './popupPlace.ts';
 
 export interface Popup {
-  /* html is trusted. The popup stays off keepOff where it can. */
-  show(html: string, anchor: Box, keepOff?: Box[]): void;
+  /* html is trusted */
+  show(html: string, anchor: Box): void;
   hide(): void;
   /* Makes it stand out until it shows something else. */
   stress(): void;
@@ -17,10 +17,10 @@ export function createPopup(reducedMotion: boolean): Popup {
   el.append(body); document.body.append(el);
   let shown = '';
   return {
-    show(html, anchor, keepOff = []) {
+    show(html, anchor) {
       if (el.hidden || html !== shown) { body.innerHTML = shown = html; el.classList.remove('stressed') }
       el.hidden = false;
-      const place = placePopup(anchor, { width: el.offsetWidth, height: el.offsetHeight }, { width: innerWidth, height: innerHeight }, keepOff);
+      const place = placePopup(anchor, { width: el.offsetWidth, height: el.offsetHeight }, { width: innerWidth, height: innerHeight }, []);
       el.dataset.side = place.side;
       el.style.left = place.left + 'px'; el.style.top = place.top + 'px';
       el.style.setProperty('--pointer', place.pointer + 'px');
