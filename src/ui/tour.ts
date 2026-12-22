@@ -16,7 +16,7 @@ export interface TourStage {
 }
 
 const SHOT_DEMO = { tick: 220, holdTicks: 4, mostSpace: 20 };
-const LEAN_DEMO = { move: 450, leaning: 1700, square: 900 };
+const OFF_BALANCE_DEMO = { move: 450, tipped: 1700, balanced: 900 };
 
 /* The game with this much Space and his Pressure cleared. */
 function withSpace(game: Game, space: number): Game {
@@ -45,14 +45,14 @@ function demonstrateShotMeter({ game, reducedMotion, drawShotMeter }: TourStage)
   show();
   return () => { clearInterval(timer); drawShotMeter(game) };
 }
-/* Leans the defender over and back. */
-function demonstrateLean({ game, view, reducedMotion, drawCourtStatus }: TourStage) {
+/* Knocks the defender off-balance and lets him recover, over and over. */
+function demonstrateOffBalance({ game, view, reducedMotion, drawCourtStatus }: TourStage) {
   let timer = 0;
   function pose(shown: Game, ms: number) { drawCourtStatus(shown); const s = shown.snap(); if (s) view.glide(s, ms) }
-  function show(leaning: boolean) {
-    const copy = game.fork(); copy.state.p!.leaning = leaning;
-    pose(copy, reducedMotion ? 0 : LEAN_DEMO.move);
-    if (!reducedMotion) timer = window.setTimeout(() => show(!leaning), LEAN_DEMO.move + (leaning ? LEAN_DEMO.leaning : LEAN_DEMO.square));
+  function show(offBalance: boolean) {
+    const copy = game.fork(); copy.state.p!.offBalance = offBalance;
+    pose(copy, reducedMotion ? 0 : OFF_BALANCE_DEMO.move);
+    if (!reducedMotion) timer = window.setTimeout(() => show(!offBalance), OFF_BALANCE_DEMO.move + (offBalance ? OFF_BALANCE_DEMO.tipped : OFF_BALANCE_DEMO.balanced));
   }
   show(true);
   return () => { clearTimeout(timer); pose(game, 0) };
@@ -69,5 +69,5 @@ export const tourSteps = (stage: TourStage): TutorialStep[] => [
   { target: '.smg.max', title: 'Maximum', body: '<p>Every spot on the floor has a maximum shot: ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. The dotted line on the meter marks it, and Space past it is wasted. Drive in for a higher maximum, or raise it with a card such as Stepback.</p>' },
   { target: '#shoot', title: 'Shoot', body: '<p>Press Shoot when you like your chances. Make or miss, the possession is over.</p>' },
   { target: '#end', title: 'End beat', body: '<p>Done playing cards but not ready to shoot? End the beat to face a new look with a fresh hand. Your accumulated Space and position on the court carry over between beats.</p>' },
-  { target: () => stage.view.himBounds(), stage: () => demonstrateLean(stage), title: 'Lean', body: '<p>Some cards make your defender lean. This adds ' + T.lean + '% to your shot percentage, or some cards have extra bonuses against a leaning defender.</p>' + exampleCards('inout', 'spin') },
+  { target: () => stage.view.himBounds(), stage: () => demonstrateOffBalance(stage), title: 'Off-balance', body: '<p>Some cards knock your defender off-balance. That adds ' + T.offBalance + '% to your shot percentage, or some cards have extra bonuses against an off-balance defender.</p>' + exampleCards('inout', 'spin') },
 ];

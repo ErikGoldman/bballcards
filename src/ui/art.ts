@@ -4,21 +4,21 @@ import type { CardId } from '../engine/rules.ts';
 import { IC } from './icons.ts';
 
 /* The colour family of a card's art panel, named for what the card mostly works on. */
-type Tone = 'space' | 'lean' | 'pressure' | 'move' | 'draw' | 'shot';
+type Tone = 'space' | 'offBalance' | 'pressure' | 'move' | 'draw' | 'shot';
 
 interface CardArt { tone: Tone; icon: keyof typeof IC }
 
 const CARD_ART: Record<CardId, CardArt> = {
   crossover: { tone: 'space', icon: 'sep' },
-  inout: { tone: 'lean', icon: 'leanRight' },
+  inout: { tone: 'offBalance', icon: 'offBalance' },
   hesi: { tone: 'space', icon: 'sep' },
   drive: { tone: 'move', icon: 'in' },
-  snatch: { tone: 'lean', icon: 'leanLeft' },
+  snatch: { tone: 'offBalance', icon: 'offBalanceLeft' },
   spin: { tone: 'pressure', icon: 'press' },
   stepback: { tone: 'move', icon: 'out' },
   backout: { tone: 'pressure', icon: 'out' },
   protect: { tone: 'pressure', icon: 'guard' },
-  pump: { tone: 'lean', icon: 'leanRight' },
+  pump: { tone: 'offBalance', icon: 'offBalance' },
   setshot: { tone: 'shot', icon: 'ball' },
   sizeup: { tone: 'draw', icon: 'draw' },
 };

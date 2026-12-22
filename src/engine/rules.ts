@@ -11,8 +11,8 @@ export interface Tuning {
   pts: ZoneTable;
   base: ZoneTable;
   per: number;
-  /* points a leaning defender adds to the shot */
-  lean: number;
+  /* points added to the shot while he is off-balance */
+  offBalance: number;
   close: number;
   cap: ZoneTable;
   /* share of a missed shot's percentage that is banked as Due */
@@ -27,7 +27,7 @@ export const T: Tuning = {
   pts: { Arc: 3, Mid: 2, Paint: 2 },
   base: { Arc: 5, Mid: 35, Paint: 55 },
   per: 5,
-  lean: 15,
+  offBalance: 15,
   close: 15,
   cap: { Arc: 55, Mid: 80, Paint: 90 },
   dueShare: 0.2,
@@ -53,14 +53,14 @@ export interface LookDef {
 
 export const LOOKS: readonly LookDef[] = [
   { id: 'reach', name: 'Reach In', press: 5, rule: 'Crossover, In-and-Out and Hesitation cost 1 more.', w: 3 },
-  { id: 'body', name: 'Body Up', press: 4, rule: 'Drive costs 2 more Space, even off a lean.', w: 2 },
+  { id: 'body', name: 'Body Up', press: 4, rule: 'Drive costs 2 more Space, even if he is off-balance.', w: 2 },
   { id: 'wall', name: 'Wall Up', press: 2, rule: 'You cannot Drive this beat.', w: 2 },
   { id: 'close', name: 'Close Out', press: 6, rule: 'A shot this beat is 15% worse, except in the Paint.', w: 2 },
   { id: 'sag', name: 'Sag Off', press: 0, rule: 'The first 3 Space you make this beat is lost.', w: 2 },
   { id: 'trap', name: 'Trap', press: 4, rule: 'You draw 1 fewer card this beat.', w: 2 },
 ];
 
-export type TokenIcon = 'sep' | 'leanRight' | 'draw' | 'in' | 'out' | 'press' | 'mom' | 'ball';
+export type TokenIcon = 'sep' | 'offBalance' | 'draw' | 'in' | 'out' | 'press' | 'mom' | 'ball';
 /* A chip on the card face: [icon, label]. The icon says which resource it is about, and so its colour.
    'gain' marks the chip that stands for the card's Space gain, so the face can show Sag Off cutting it. */
 export type Token = readonly [TokenIcon, string, 'gain'?];
@@ -72,16 +72,16 @@ export interface CardDef {
   cost: number;
   /* costs 1 more against Reach In */
   dribble?: boolean;
-  /* makes him lean */
-  lean?: boolean;
+  /* knocks him off-balance */
+  offBalance?: boolean;
   /* cards drawn when played */
   draw?: number;
   /* triggers the freeze animation */
   freeze?: boolean;
-  /* Space spent unless he is leaning */
+  /* Space spent unless he is off-balance */
   spend?: number;
   move?: 'in' | 'out';
-  /* requires and consumes his lean */
+  /* playable only when he is off-balance, and lets him recover */
   use?: boolean;
   /* playable only when his Pressure exceeds your Space */
   needsHeat?: boolean;
@@ -96,16 +96,16 @@ export type CardId =
   | 'stepback' | 'backout' | 'protect' | 'pump' | 'sizeup' | 'setshot';
 
 export const CARDS: Record<CardId, CardDef> = {
-  crossover: { name: 'Crossover', cost: 1, dribble: true, lean: true, text: '+3 Space, or +5 as your first card this beat. Add lean.', tok: [[['sep', '+5/+3', 'gain'], ['leanRight', 'Lean']]] },
-  inout: { name: 'In-and-Out', cost: 1, dribble: true, lean: true, draw: 1, text: 'Add lean. Draw 1.', tok: [[['leanRight', 'Lean'], ['draw', '+1']]] },
+  crossover: { name: 'Crossover', cost: 1, dribble: true, offBalance: true, text: '+3 Space, or +5 as your first card this beat. Knock him off-balance.', tok: [[['sep', '+5/+3', 'gain'], ['offBalance', 'Off-balance']]] },
+  inout: { name: 'In-and-Out', cost: 1, dribble: true, offBalance: true, draw: 1, text: 'Knock him off-balance. Draw 1.', tok: [[['offBalance', 'Off-balance'], ['draw', '+1']]] },
   hesi: { name: 'Hesitation', cost: 1, freeze: true, dribble: true, text: 'Double the Space you made this beat.', tok: [[['sep', 'x2 beat']]] },
-  drive: { name: 'Drive', cost: 0, spend: 3, move: 'in', text: 'Spend 3 Space to move in a zone. If he is leaning, remove the lean instead.', tok: [[['sep', '-3'], 'or', ['leanRight', 'remove lean'], ['in', '']]] },
-  snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'Remove lean: +7 Space.', tok: [[['leanRight', 'remove lean'], 'then', ['sep', '+7', 'gain']]] },
-  spin: { name: 'Spin Move', cost: 2, text: 'Remove lean and clear all Pressure. Not leaning: -2 Pressure.', tok: [[['leanRight', 'remove lean'], 'then', ['press', 'clear']], ['or', ['press', '-2']]] },
+  drive: { name: 'Drive', cost: 0, spend: 3, move: 'in', text: 'Spend 3 Space to move in a zone. If he is off-balance, he recovers and you spend none.', tok: [[['sep', '-3'], 'or', ['offBalance', 'he recovers'], ['in', '']]] },
+  snatch: { name: 'Snatch Back', cost: 1, use: true, text: 'If he is off-balance: +7 Space, and he recovers.', tok: [[['offBalance', 'he recovers'], 'then', ['sep', '+7', 'gain']]] },
+  spin: { name: 'Spin Move', cost: 2, text: 'If he is off-balance: clear all Pressure, and he recovers. If not: -2 Pressure.', tok: [[['offBalance', 'he recovers'], 'then', ['press', 'clear']], ['or', ['press', '-2']]] },
   stepback: { name: 'Stepback', cost: 1, move: 'out', lift: 15, text: '+5 Space. Move out a zone: your maximum shot there is +15% until you move. Inside the Arc only.', tok: [[['sep', '+5', 'gain'], ['out', '']], [['ball', 'max +15%']]] },
   backout: { name: 'Back It Out', cost: 1, move: 'out', text: '-6 Pressure. Move out a zone. Inside the Arc only.', tok: [[['press', '-6'], ['out', '']]] },
   protect: { name: 'Protect the Ball', cost: 1, text: '-5 Pressure.', tok: [[['press', '-5']]] },
-  pump: { name: 'Pump Fake', cost: 0, lean: true, needsHeat: true, text: 'Only when his Pressure is higher than your Space: add lean.', tok: [[['press', '> Space'], 'then', ['leanRight', 'Lean']]] },
+  pump: { name: 'Pump Fake', cost: 0, offBalance: true, needsHeat: true, text: 'Only when his Pressure is higher than your Space: knock him off-balance.', tok: [[['press', '> Space'], 'then', ['offBalance', 'Off-balance']]] },
   setshot: { name: 'Set Shot', cost: 2, lift: 15, text: 'Your maximum shot from where you stand is +15% until you move.', tok: [[['ball', 'max +15%']]] },
   sizeup: { name: 'Size Up', cost: 1, draw: 2, text: 'Draw 2. Free as your first card this beat.', tok: [[['draw', '+2'], ['mom', '0 first']]] },
 };

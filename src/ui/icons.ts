@@ -11,8 +11,8 @@ export const IC = {
   sep:sv('<path d="M4 5v14M20 5v14M8 12h8M10 9.5L7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/>'),
   ball:sv('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6 6c3 3.4 3 8.6 0 12M18 6c-3 3.4-3 8.6 0 12"/>'),
   eye:sv('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  leanLeft:sv('<circle cx="7" cy="6" r="2.5"/><path d="M8.5 8.5L14 19M9 21h10"/>'),
-  leanRight:sv('<circle cx="17" cy="6" r="2.5"/><path d="M15.5 8.5L10 19M5 21h10"/>'),
+  offBalanceLeft:sv('<circle cx="7" cy="6" r="2.5"/><path d="M8.5 8.5L14 19M9 21h10"/>'),
+  offBalance:sv('<circle cx="17" cy="6" r="2.5"/><path d="M15.5 8.5L10 19M5 21h10"/>'),
   guard: sv('<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>'),
   press: sv('<path d="M3 14h9l3-3h5l-2 3 2 3h-5l-3-3"/><path d="M4 9l2 1.5M5 19l2-1.5"/>'),
 } satisfies Record<TokenIcon, string> & Record<string, string>;

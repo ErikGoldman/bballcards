@@ -46,6 +46,6 @@ export const exampleCards = (...ids: CardId[]) => '<div class="tut-cards">' + id
 export function nowLine(game: Game, id: CardId): string {
   const e = game.effectOf(id), o: string[] = [];
   if (e.space) o.push((e.space > 0 ? '+' : '') + e.space + ' Space'); if (e.relief) o.push('-' + e.relief + ' Pressure');
-  if (e.lean > 0 && !possessionInPlay(game)?.leaning) o.push('adds lean'); if (e.lean < 0) o.push('removes lean');
+  if (e.offBalance > 0 && !possessionInPlay(game)?.offBalance) o.push('knocks him off-balance'); if (e.offBalance < 0) o.push('he recovers');
   return o.join(', ');
 }

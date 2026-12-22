@@ -63,20 +63,20 @@ function pressureTile(left: number, need: number): TileView {
 /* the previewed value when it differs from the current one */
 const changed = <V>(now: V, next: V | undefined) => next !== undefined && next !== now ? String(next) : undefined;
 
-function leanBadge(now: Readout, next: Readout | null) {
-  const willLean = !!next && !now.leaning && next.leaning, willUse = !!next && now.leaning && !next.leaning;
-  if (!now.leaning && !willLean) return '';
-  const shown = willLean && next ? next : now, bonus = T.lean;
-  const [cls, label] = willLean ? [' ghost', 'Leans'] : willUse ? [' used', 'Removed'] : ['', 'Leaning'];
-  const tip = 'Leaning: +' + bonus + '% on your shot until a card removes it.';
-  return '<button class="lean' + cls + '" title="' + tip + '" aria-label="' + tip + '">' + IC[shown.side === 'Left' ? 'leanLeft' : 'leanRight'] + '<span><b>' + label + '</b><em>+' + bonus + '% shot</em></span></button>';
+function offBalanceBadge(now: Readout, next: Readout | null) {
+  const willTip = !!next && !now.offBalance && next.offBalance, willRecover = !!next && now.offBalance && !next.offBalance;
+  if (!now.offBalance && !willTip) return '';
+  const shown = willTip && next ? next : now, bonus = T.offBalance;
+  const [cls, label] = willTip ? [' ghost', 'Off-balance'] : willRecover ? [' used', 'Recovers'] : ['', 'Off-balance'];
+  const tip = 'Off-balance: +' + bonus + '% on your shot until a card lets him recover.';
+  return '<button class="off-balance' + cls + '" title="' + tip + '" aria-label="' + tip + '">' + IC[shown.side === 'Left' ? 'offBalanceLeft' : 'offBalance'] + '<span><b>' + label + '</b><em>+' + bonus + '% shot</em></span></button>';
 }
 
 export function createCourtStatus(parts: CourtStatusParts): CourtStatus {
   /* The tiles are built once and only refilled, so the Space change animation survives a hover. */
   const tiles = buildTiles(key => key === 'energy' ? parts.energy : parts.tiles, parts.onTip);
-  parts.himStatus.onclick = () => parts.onTip('lean');
-  let lastSpace = { possNo: -1, space: 0 }, shownLeanBadge = '';
+  parts.himStatus.onclick = () => parts.onTip('offBalance');
+  let lastSpace = { possNo: -1, space: 0 }, shownBadge = '';
 
   function renderTiles(now: Readout, next: Readout | null, pressNeed: number) {
     fillTile(tiles.energy, { value: now.energy + '<small>/' + T.energy + '</small>', next: changed(now.energy, next?.energy), sub: '', label: 'Energy: ' + now.energy + ' of ' + T.energy });
@@ -96,20 +96,20 @@ export function createCourtStatus(parts: CourtStatusParts): CourtStatus {
     pop.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-40px)' }], { duration: 1100, easing: 'ease-out' }).onfinish = () => pop.remove();
     tile.value.animate([{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
   }
-  /* Only rewritten when it changes, so its entrance animation plays once per lean rather than on every hover. */
-  function showLeanBadge(html: string) {
-    if (html !== shownLeanBadge) { shownLeanBadge = html; parts.himStatus.innerHTML = html }
+  /* Only rewritten when it changes, so its entrance animation plays once each time he is knocked off-balance rather than on every hover. */
+  function showBadge(html: string) {
+    if (html !== shownBadge) { shownBadge = html; parts.himStatus.innerHTML = html }
   }
 
   return {
     render(game, next) {
       const p = possessionInPlay(game);
       parts.tiles.hidden = parts.energy.hidden = !p;
-      if (!p) { showLeanBadge(''); return }
+      if (!p) { showBadge(''); return }
       const now = readout(game);
       renderTiles(now, next, p.look.press);
       announceSpaceChange(game.state.possNo, now.space);
-      showLeanBadge(leanBadge(now, next));
+      showBadge(offBalanceBadge(now, next));
     },
   };
 }

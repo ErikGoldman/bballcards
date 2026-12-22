@@ -5,7 +5,7 @@ import type { GameEvent, Phase, Snap } from '../engine/game.ts';
 export interface View {
   /* kept above the defender's head, for status badges; the caller fills it */
   readonly himStatus: HTMLElement;
-  /* the part of the viewport the defender and his status badge take up, with room for him to lean either way */
+  /* the part of the viewport the defender and his status badge take up, with room for him to tip either way */
   himBounds(): DOMRect;
   /* move the figures to a pose over some time, outside of any game event */
   glide(s: Snap, ms: number): void;
@@ -15,8 +15,8 @@ export interface View {
   play(evs: GameEvent[], step: (e: GameEvent) => void, done: () => void): void;
 }
 
-/* how far to the side a lean carries him */
-const LEAN_SHIFT = .55;
+/* how far to the side he is carried when off-balance */
+const OFF_BALANCE_SHIFT = .55;
 
 function around(a: DOMRect, b: DOMRect | undefined): DOMRect {
   if (!b) return a;
@@ -44,7 +44,7 @@ function flatView(stage: HTMLElement): View {
       court.classList.toggle('on', !!s); if (!s) return;
       const py = s.zone === 'Arc' ? 78 : s.zone === 'Mid' ? 54 : 30;
       place(meDot, 50, py);
-      place(himDot, 50 + (s.lean === 'Left' ? -12 : s.lean === 'Right' ? 12 : 0), py - (s.gap === 'Tight' ? 10 : 20));
+      place(himDot, 50 + (s.offBalance === 'Left' ? -12 : s.offBalance === 'Right' ? 12 : 0), py - (s.gap === 'Tight' ? 10 : 20));
     },
     play(evs, step, done) { evs.forEach(step); done() },
   };
@@ -98,10 +98,10 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   const KEYS = ['px', 'py', 'pz', 'pt', 'dx', 'dy', 'dz', 'dtz', 'da', 'df'] as const;
   type Pose = Record<typeof KEYS[number], number>;
   function target(s: Snap): Pose {
-    const pz = ZPOS[s.zone], side = s.lean === 'Left' ? -1 : s.lean === 'Right' ? 1 : 0;
-    return { px: 0, py: 0, pz, pt: 0, dx: side * LEAN_SHIFT, dy: 0, dz: pz - (s.gap === 'Tight' ? 1.05 : 2.15), dtz: side * .22, da: s.contest ? 1 : .18, df: 0 };
+    const pz = ZPOS[s.zone], side = s.offBalance === 'Left' ? -1 : s.offBalance === 'Right' ? 1 : 0;
+    return { px: 0, py: 0, pz, pt: 0, dx: side * OFF_BALANCE_SHIFT, dy: 0, dz: pz - (s.gap === 'Tight' ? 1.05 : 2.15), dtz: side * .22, da: s.contest ? 1 : .18, df: 0 };
   }
-  const P: Pose = target({ zone: 'Arc', gap: 'Tight', lean: 'Square', contest: false });
+  const P: Pose = target({ zone: 'Arc', gap: 'Tight', offBalance: null, contest: false });
   let O: Partial<Pose> = {};
   let ballMode: 'dribble' | 'free' = 'dribble', netK = 0;
   const ballPos = new THREE.Vector3();
@@ -130,7 +130,7 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
     const a: Anim = { e, to: e.s ? target(e.s) : null, dur: 0 };
     switch (e.t) {
       case 'poss': a.dur = 380; a.start = () => { ballMode = 'dribble' }; break;
-      case 'flip': { const d = e.lean === 'Left' ? -1 : 1; a.dur = 420; a.over = t => ({ px: -d * .45 * bump(t), py: .22 * bump(t), pt: -d * .25 * bump(t) }); break }
+      case 'flip': { const d = e.side === 'Left' ? -1 : 1; a.dur = 420; a.over = t => ({ px: -d * .45 * bump(t), py: .22 * bump(t), pt: -d * .25 * bump(t) }); break }
       case 'move':
         if (e.kind === 'in') { a.dur = 520; a.over = t => ({ py: .08 * bump(t), pt: .1 * bump(t) }) }
         else { a.dur = 460; a.over = t => ({ py: .3 * bump(t) }) }
@@ -175,8 +175,8 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
   }
   new ResizeObserver(size).observe(stage); size();
   const himStatus = statusElement(); stage.append(himStatus);
-  /* LEAN_REACH: how far either side of square his raised arms get when he leans */
-  const HIM_HEIGHT = 2.15, LEAN_REACH = 1.7, FOOT_ROOM = .35;
+  /* OFF_BALANCE_REACH: how far either side of centre his raised arms get when he tips */
+  const HIM_HEIGHT = 2.15, OFF_BALANCE_REACH = 1.7, FOOT_ROOM = .35;
   const projected = new THREE.Vector3();
   function onStage(x: number, y: number, z: number) {
     projected.set(x, y, z).project(cam);
@@ -192,11 +192,11 @@ export function createView(stage: HTMLElement, reducedMotion: boolean): View {
     const head = overHisHead();
     himStatus.style.transform = 'translate(' + head.x.toFixed(1) + 'px,' + head.y.toFixed(1) + 'px)';
   }
-  /* Worked out from where he stands when square, so the area holds still while he leans and comes back. */
+  /* Worked out from where he stands when balanced, so the area holds still while he tips and comes back. */
   function himBounds() {
     const z = him.g.position.z, origin = stage.getBoundingClientRect();
     const head = onStage(0, HIM_HEIGHT, z), feet = onStage(0, 0, z + FOOT_ROOM);
-    const reach = onStage(LEAN_REACH, 0, z).x - feet.x, badgeReach = onStage(LEAN_SHIFT, HIM_HEIGHT, z).x - head.x + (badge()?.offsetWidth ?? 150) / 2 + 6;
+    const reach = onStage(OFF_BALANCE_REACH, 0, z).x - feet.x, badgeReach = onStage(OFF_BALANCE_SHIFT, HIM_HEIGHT, z).x - head.x + (badge()?.offsetWidth ?? 150) / 2 + 6;
     const half = Math.max(reach, badgeReach), top = Math.max(0, head.y - (badge()?.offsetHeight ?? 44) - 4);
     return new DOMRect(origin.left + head.x - half, origin.top + top, 2 * half, feet.y - top);
   }

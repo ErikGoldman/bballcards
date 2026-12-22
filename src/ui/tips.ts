@@ -5,15 +5,15 @@ import { nowLine } from './cardFace.ts';
 import { esc } from './dom.ts';
 import { possessionInPlay } from './preview.ts';
 
-export type TipTopic = 'energy' | 'press' | 'rule' | 'space' | 'lean' | 'zone';
+export type TipTopic = 'energy' | 'press' | 'rule' | 'space' | 'offBalance' | 'zone';
 
 const TIPS: Record<TipTopic, (p: Possession) => string> = {
   energy: () => '<b>Energy.</b> You get ' + T.energy + ' each beat to pay for cards.',
   press: () => '<b>Pressure.</b> Bring it down to 0 before the beat ends, or before you shoot. If you do not, you lose half your Space, and with no Space he steals the ball. It resets every beat.',
   rule: p => '<b>' + esc(p.look.name) + '.</b> ' + esc(p.look.rule) + ' This only lasts for the current beat.',
   space: () => '<b>Space.</b> It carries from beat to beat. Every point is +' + T.per + '% on your shot. Drive spends it to move in.',
-  lean: () => '<b>He is leaning.</b> Your shot is +' + T.lean + '% while it lasts. It stays until a card removes it: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
-  zone: () => '<b>Where you are.</b> Your shot starts at ' + T.base.Arc + '% from the Arc (worth 3), ' + T.base.Mid + '% from Mid and ' + T.base.Paint + '% in the Paint (worth 2), plus ' + T.per + '% per Space. The most a shot can be is ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. Mid is the pull-up spot: a lean is worth double there. Position carries between beats.',
+  offBalance: () => '<b>He is off-balance.</b> Your shot is +' + T.offBalance + '% while it lasts. It stays until a card lets him recover: Drive (moves in for free), Snatch Back (+7 Space) or Spin Move (clears his Pressure).',
+  zone: () => '<b>Where you are.</b> Your shot starts at ' + T.base.Arc + '% from the Arc (worth 3), ' + T.base.Mid + '% from Mid and ' + T.base.Paint + '% in the Paint (worth 2), plus ' + T.per + '% per Space. The most a shot can be is ' + T.cap.Arc + '% from the Arc, ' + T.cap.Mid + '% from Mid and ' + T.cap.Paint + '% in the Paint. Position carries between beats.',
 };
 
 /* trusted HTML */

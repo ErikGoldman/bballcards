@@ -18,7 +18,7 @@ const winMargin = (m: Summary) => m.possLeft > 0 ? 'With ' + plural(m.possLeft, 
 const possessionTitle = (m: Summary) => m.kind === 'steal' ? 'Stolen' : m.made ? (m.pts === 3 ? 'Three!' : 'Bucket') : 'Missed';
 const possessionStory = (m: Summary) => m.kind === 'steal'
   ? 'You did not clear his Pressure and had no Space to give up. No shot.'
-  : 'A ' + m.pts + '-point shot from the ' + m.zone + ' at <b>' + m.pct + '%</b> with ' + m.space + ' Space' + (m.lean ? ' and him leaning' : '') + '.';
+  : 'A ' + m.pts + '-point shot from the ' + m.zone + ' at <b>' + m.pct + '%</b> with ' + m.space + ' Space' + (m.offBalance ? ' and him off-balance' : '') + '.';
 
 function possessionSheet(m: Summary) {
   let h = '<h2 class="' + (m.made ? 'win' : m.kind === 'steal' ? 'bad' : '') + '">' + possessionTitle(m) + '</h2><div class="pts">+' + m.points + '</div>';

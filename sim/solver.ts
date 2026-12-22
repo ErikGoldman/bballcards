@@ -6,7 +6,7 @@
    average, over sampled looks and hands, of the best line from where the next beat would start.
 
    What keeps it short of optimal:
-   - Between beats it remembers only zone, Space, lean and lift, not which cards are left in the deck.
+   - Between beats it remembers only zone, Space, off-balance and lift, not which cards are left in the deck.
    - Inside a sampled beat it sees what a draw card would draw before choosing to play it, which
      flatters the estimates a little. The real decision does not: see chooseAction.
    - Estimates are averages over SAMPLES sampled beats, Due is rounded to DUE_STEP, and large amounts
@@ -31,7 +31,7 @@ const rememberedSpace = (space: number) => space <= 16 ? space : Math.min(20, sp
 /* The game-level situation a possession is played in. */
 interface Stakes { toGo: number; possLeft: number; due: number }
 /* What carries from one beat to the next. */
-interface Carry { zone: Zone; space: number; leaning: boolean; lift: number }
+interface Carry { zone: Zone; space: number; offBalance: boolean; lift: number }
 
 const roundDue = (due: number) => Math.min(DUE_MAX, Math.round(due / DUE_STEP) * DUE_STEP);
 const bestShotPoints = () => Math.max(...ZORDER.map(zone => T.pts[zone]));
@@ -47,7 +47,7 @@ function winChance(toGo: number, possLeft: number, due: number): number {
   const stakes: Stakes = { toGo, possLeft, due: roundDue(due) }, key = toGo + '|' + possLeft + '|' + stakes.due;
   let chance = winChanceMemo.get(key);
   if (chance === undefined) {
-    chance = averageOverSampledBeats(1, { zone: 'Arc', space: 0, leaning: false, lift: 0 }, stakes);
+    chance = averageOverSampledBeats(1, { zone: 'Arc', space: 0, offBalance: false, lift: 0 }, stakes);
     winChanceMemo.set(key, chance);
   }
   return chance;
@@ -56,7 +56,7 @@ function winChance(toGo: number, possLeft: number, due: number): number {
 /* Chance of winning from the start of `beat`, before its look and hand are known. */
 function nextBeatChance(beat: number, carry: Carry, stakes: Stakes): number {
   const space = rememberedSpace(carry.space);
-  const key = beat + '|' + carry.zone + '|' + space + '|' + carry.leaning + '|' + carry.lift + '|' + stakes.toGo + '|' + stakes.possLeft + '|' + stakes.due;
+  const key = beat + '|' + carry.zone + '|' + space + '|' + carry.offBalance + '|' + carry.lift + '|' + stakes.toGo + '|' + stakes.possLeft + '|' + stakes.due;
   let chance = nextBeatMemo.get(key);
   if (chance === undefined) {
     chance = averageOverSampledBeats(beat, { ...carry, space }, stakes);
@@ -92,7 +92,7 @@ function endBeatChance(G: Game, stakes: Stakes): number {
   const p = G.state.p!, f = G.forecast();
   if (p.beat >= T.beats) return -Infinity;
   if (f.steal) return winChance(stakes.toGo, stakes.possLeft - 1, stakes.due);
-  return nextBeatChance(p.beat + 1, { zone: p.zone, space: f.space, leaning: p.leaning, lift: p.lift }, stakes);
+  return nextBeatChance(p.beat + 1, { zone: p.zone, space: f.space, offBalance: p.offBalance, lift: p.lift }, stakes);
 }
 
 function distinctPlayableCards(G: Game): number[] {

@@ -11,7 +11,7 @@ A TypeScript project built with Vite, deployed as a Cloudflare Worker with a D1 
 - `npm run serve`: builds, then runs the Worker locally with Wrangler on port 8787: the game from `dist/` plus the analytics API, with a local D1 database kept under `.wrangler/`. The read API's token comes from `.dev.vars` (`ADMIN_TOKEN=...`, not committed).
 - `npm run deploy`: refuses if anything is uncommitted, then builds, applies new migrations to the deployed database and deploys. One-time setup: `npx wrangler login`, `npx wrangler d1 create iso-night` (put the id it prints in `wrangler.jsonc`), `npx wrangler secret put ADMIN_TOKEN`. Optional: `npx wrangler secret put DISCORD_WEBHOOK` (a Discord channel webhook URL) to be pinged when a game starts or ends.
 - `npm run pull`: copies the deployed database to `data/iso-night-live.db` (`-- --local` copies the local one instead).
-- `npm run sim -- [runs] [target] [possessions]`: balance and robustness check (`SHOOT_AT` env sets the bots' shot threshold; `TUNE` env overrides numbers in `T` for the run, for example `TUNE=cap.Arc=65,lean.Arc=5`; `WITHOUT` env takes one copy of each named card out of the deck, for example `WITHOUT=setshot,drive`). It imports the engine directly.
+- `npm run sim -- [runs] [target] [possessions]`: balance and robustness check (`SHOOT_AT` env sets the bots' shot threshold; `TUNE` env overrides numbers in `T` for the run, for example `TUNE=cap.Arc=65,offBalance=5`; `WITHOUT` env takes one copy of each named card out of the deck, for example `WITHOUT=setshot,drive`). It imports the engine directly.
 - `npm run sim:ahead -- [runs] [target] [possessions]`: the same check with the slow look-ahead bot only (`BOTS` env picks bots: `plan`, `patient`, `first`, `ahead`).
 - `npm test`: engine, replay, preview and API tests. The API tests run the same handler against an in-memory SQLite database built from `migrations/`.
 - `npm run report [build]`: prints play stats from a SQLite file: the pulled copy by default, or `DB_PATH`. Games recorded before the move to Cloudflare are in `data/iso-night.db`.
@@ -26,14 +26,14 @@ A TypeScript project built with Vite, deployed as a Cloudflare Worker with a D1 
   - `shotMeter.ts`: the shot above the bar and the maximum hanging from the dotted line under it, each with what the highlighted card would make it.
   - `hand.ts`: the cards in the hand and every way of pointing at one. A tap or click selects a card, which previews it and puts a Play button on it (a sibling of the card inside its `.slot`, since a button cannot hold a button); cards are also played by dragging them out of the hand. `cardFace.ts` is what is printed on a card.
   - `tips.ts`: the tip texts and the info line (a tip or the highlighted card's text). `actionButtons.ts`: End beat and Shoot. `sheets.ts`: the sheets between possessions and at the end of a game. "Play again" builds a new game, with a new seed, through the factory passed to `startApp`.
-- **Card previews** (`src/ui/preview.ts`): hovering, selecting or dragging a card plays it on a `fork()` and shows the difference on Energy, Space, Pressure, zone, lean and the shot. The readout leaves out the hand on purpose, since a fork keeps the real deck order and would reveal draws. `test/preview.test.ts` checks that previews change nothing, log nothing and leave the rng alone.
+- **Card previews** (`src/ui/preview.ts`): hovering, selecting or dragging a card plays it on a `fork()` and shows the difference on Energy, Space, Pressure, zone, off-balance and the shot. The readout leaves out the hand on purpose, since a fork keeps the real deck order and would reveal draws. `test/preview.test.ts` checks that previews change nothing, log nothing and leave the rng alone.
 - **Drag to play** (`src/ui/drag.ts`): pointer events, so mouse and touch both work; releasing above the hand plays the card. A press that moves less than 8px is a tap and selects, as before. From the moment a drag starts the court is outlined and labelled as the target (`#app.dragging #stage`), and it fills in once letting go would play the card (`.armed`).
 - **Looks on cards**: a card in the hand shows what this beat's look does to it, in the look banner's colour (`--read`): Reach In crosses out the cost and prints the new one, Sag Off does the same to the Space gain (the chip marked `'gain'` in the card's `tok`), Body Up adds a "-2 more" chip to Drive, and Wall Up strikes Drive's move chip. The engine reports these through `Effect.costUp`, `Effect.spendUp`, `Effect.lost` and `PlayCheck.byLook`, so the UI holds no look rules.
-- **Tutorial** (`src/ui/tutorial.ts`): eleven steps, each spotlighting one part of the play screen (the last poses the defender leaning through `demonstrateLean`); the steps and their demonstrations are in `src/ui/tour.ts`. There is no intro screen: the game starts on load, and on a player's first visit the tutorial runs on the first beat in place of the beat announcement, then sets `isoNight.tutorialSeen` in localStorage. The ? button runs it again.
+- **Tutorial** (`src/ui/tutorial.ts`): eleven steps, each spotlighting one part of the play screen (the last knocks the defender off-balance through `demonstrateOffBalance`); the steps and their demonstrations are in `src/ui/tour.ts`. There is no intro screen: the game starts on load, and on a player's first visit the tutorial runs on the first beat in place of the beat announcement, then sets `isoNight.tutorialSeen` in localStorage. The ? button runs it again.
 - **Tutorial observer** (`src/ui/tutorialObserver.ts`): `runTutorial` reports each step shown and how the run ended (finished or skipped) to an observer that `startApp` is given, which is how analytics hears of it. The types are in their own DOM-free file because node code imports them.
 - **Game over** (`gameOverSheet` in `sheets.ts`): a win or a loss gets its own sheet (verdict, final score, why, and the last possession as a footnote), apart from the between-possession summary. A win pops the verdict in and drops confetti (`src/ui/confetti.ts`) once per game; skipped under reduced motion.
 - **Beat announcement** (`src/ui/beatReveal.ts`): when a beat starts, the new look pops up over the court with the beat marker stepping forward, then shrinks into the beat bar. Skipped under reduced motion. The End beat button pulses (`.nudge`) when energy is 0 or no card in hand is playable.
-- **3D view** (`src/ui/view3d.ts`): cosmetic. It reads `snap()` from the engine and plays event animations, and keeps `himStatus` (the lean badge) over the defender's head. three.js r128 is bundled from npm. It falls back to a flat 2D court if WebGL is unavailable.
+- **3D view** (`src/ui/view3d.ts`): cosmetic. It reads `snap()` from the engine and plays event animations, and keeps `himStatus` (the Off-balance badge) over the defender's head. three.js r128 is bundled from npm. It falls back to a flat 2D court if WebGL is unavailable.
 - **Art** (`src/ui/art.ts`): placeholders only. Each card's art panel comes from its `CARD_ART` entry (a tone and an icon) through `cardArt()`, and the defender's portrait from `defenderPortrait()`; swap those for real images.
 - **Layout and skin**: `src/style.css`, which starts with the palette, shape and size tokens (sizes change per tier by overriding the tokens), then one section per component, then the tiers. Phone first: one column, with the shot meter and End beat / Shoot right under it, the hand at the bottom with the Energy tile in a narrow column of its own to its left (`#energy`, at every size), and the info line floating over the bottom of the court. From 720px the court is the stage: the stat tiles sit on it at the left, the shot meter with End beat and Shoot (`#side`) at the right, the last event at the top, and the info line and a full-width hand below. The overlays are grid items sharing the stage's grid area, not children of `#stage`, so the phone can give them their own rows. Display face: Bangers, bundled from `@fontsource/bangers`.
 
@@ -55,7 +55,7 @@ A TypeScript project built with Vite, deployed as a Cloudflare Worker with a D1 
 - **Beats**: a possession is up to 3 beats. Each beat you draw 5 cards, get 3 energy, and the defender shows a look. Your hand is discarded at the end of the beat.
 - **Space**: the good thing you build. It carries between beats within a possession. Each point is +5% on your shot. Drive spends it.
 - **Position**: Arc, Mid or Paint. It carries between beats. You start each possession at the Arc and only move with cards.
-- **Shot**: base for the zone, plus 5% per Space, plus the lean bonus, minus Close Out, capped per zone.
+- **Shot**: base for the zone, plus 5% per Space, plus the off-balance bonus, minus Close Out, capped per zone.
 
   | Zone | Points | Base | Ceiling |
   |---|---|---|---|
@@ -68,22 +68,22 @@ A TypeScript project built with Vite, deployed as a Cloudflare Worker with a D1 
 - **Pressure**: each look brings a Pressure number. Cards reduce it. If any is left when the beat settles, you lose half your Space, rounded against you, and with 0 Space he steals the ball. Shooting settles the current beat first.
 - **Looks** (Pressure plus one rule for that beat): Reach In (dribble moves cost 1 more), Body Up (Drive costs 2 more Space), Wall Up (no Drive), Close Out (shots 15% worse except in the Paint), Sag Off (first 3 Space made is lost), Trap (draw 1 fewer).
 - **Due**: rubber banding for cold streaks. A missed shot banks a fifth of its percentage (`T.dueShare`) as Due, which is added to the next shot and its ceiling (never past 100%). Misses stack; a make clears it. A steal does not change it. It is shown as its own segment on the shot meter, so the displayed percentage is always the real chance.
-- **Lean**: a status on the defender. It adds +15% to the shot in every zone (`T.lean`) and lasts until a card removes it.
+- **Off-balance**: a status on the defender, good for the player. It adds +15% to the shot in every zone (`T.offBalance`) and lasts until a card uses it up, which lets him recover. It was called lean until playtesters could not tell whether a leaning defender was good or bad for them; the history and balance notes below still say lean.
 
 ### Starter deck (15 cards)
 
 | Card | Cost | Effect |
 |---|---|---|
-| Crossover x2 | 1 | +3 Space, or +5 as the first card this beat. Add lean. |
-| In-and-Out | 1 | Add lean. Draw 1. |
+| Crossover x2 | 1 | +3 Space, or +5 as the first card this beat. Knock him off-balance. |
+| In-and-Out | 1 | Knock him off-balance. Draw 1. |
 | Hesitation | 1 | Double the Space you made this beat. |
-| Drive x2 | 0 | Spend 3 Space to move in a zone. If he is leaning, remove the lean instead. |
-| Snatch Back | 1 | Remove lean: +7 Space. |
-| Spin Move | 2 | Remove lean and clear all Pressure. Not leaning: -2 Pressure. |
+| Drive x2 | 0 | Spend 3 Space to move in a zone. If he is off-balance, he recovers and you spend none. |
+| Snatch Back | 1 | If he is off-balance: +7 Space, and he recovers. |
+| Spin Move | 2 | If he is off-balance: clear all Pressure, and he recovers. If not: -2 Pressure. |
 | Stepback x2 | 1 | +5 Space. Move out a zone: your maximum shot there is +15% until you move. Inside the Arc only. |
 | Back It Out | 1 | -6 Pressure. Move out a zone. Inside the Arc only. |
 | Protect the Ball x2 | 1 | -5 Pressure. |
-| Pump Fake | 0 | Only when his Pressure is higher than your Space: add lean. |
+| Pump Fake | 0 | Only when his Pressure is higher than your Space: knock him off-balance. |
 | Size Up | 1 | Draw 2. Free as the first card this beat. |
 
 Defined but not in the starter deck, kept for reward picks: **Set Shot** (cost 2): your maximum shot from where you stand is +15% until you move. In the starter deck it lowered the look-ahead bot's win rate by about 4 points.
@@ -92,7 +92,7 @@ Defined but not in the starter deck, kept for reward picks: **Set Shot** (cost 2
 
 - The gamble of pushing your luck or stopping early.
 - Choosing which card to play first when several have a first-card bonus.
-- Banking a lean, spending it, or keeping it for the shot.
+- Knocking him off-balance, then using that up on a card or keeping it for the shot.
 - Driving or backing out in response to the defender's look.
 - Persistence between beats: getting out of a situation you put yourself in.
 - Pressure as "avoid something bad" and Space as "make something good happen".

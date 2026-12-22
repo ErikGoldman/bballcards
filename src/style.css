@@ -5,7 +5,7 @@
   --ink:#f8f4ff;--mute:#b4a8c8;--dim:#776a8c;
   --brand:#c13cff;--brand-hot:#f03cff;--brand-deep:#3a1258;
   --act:#ffd21f;--act-ink:#1d1500;
-  --space:#2ee6d6;--press:#ff4766;--pos:#9c7bff;--lean:#ff3fc0;
+  --space:#2ee6d6;--press:#ff4766;--pos:#9c7bff;--off-balance:#ff3fc0;
   --after:#7dffb0;
   --due:#ff9a3c;
   --zone-seg:#8a7ca3;
@@ -39,8 +39,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .due{color:var(--due);font-weight:700}
 
 /* Slanted panels: the shape lives on ::before so the content stays upright. Each sets --edge, --fill and --halo. */
-.tile,.rule,.big,#log,#info,.him-status .lean{position:relative;isolation:isolate}
-.tile::before,.rule::before,.big::before,#log::before,#info::before,.him-status .lean::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(var(--skew));border:2px solid var(--edge,var(--line));border-radius:5px;background:var(--fill,var(--panel-a));box-shadow:var(--halo,none);transition:border-color .15s,box-shadow .15s}
+.tile,.rule,.big,#log,#info,.him-status .off-balance{position:relative;isolation:isolate}
+.tile::before,.rule::before,.big::before,#log::before,#info::before,.him-status .off-balance::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(var(--skew));border:2px solid var(--edge,var(--line));border-radius:5px;background:var(--fill,var(--panel-a));box-shadow:var(--halo,none);transition:border-color .15s,box-shadow .15s}
 
 /* ========== App grid: phone first, one column ========== */
 #app{height:100%;margin:0 auto;display:grid;position:relative;overflow:hidden;
@@ -113,14 +113,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 /* his status effects, kept over his head by the view */
 .him-status{position:absolute;left:0;top:0;width:0;height:0;z-index:1}
 /* beside his dot rather than above it, since the flat court can be very short */
-#flat .him-status{left:calc(100% + 8px);top:50%}#flat .him-status .lean{translate:0 50%}
-.him-status .lean{--edge:var(--lean);--fill:#3a0d32ee;--halo:var(--glow) #ff3fc066;position:absolute;left:0;bottom:0;translate:-50% 0;display:flex;align-items:center;gap:6px;min-height:44px;padding:3px 14px 3px 9px;text-align:left;white-space:nowrap;animation:badge-in .3s ease-out}
-.him-status .lean svg{width:24px;height:24px;color:var(--lean)}
-.him-status .lean b{display:block;font:400 18px/1 var(--disp);letter-spacing:.8px;text-transform:uppercase}
-.him-status .lean em{display:block;font:700 12px/1.2 var(--font);font-style:normal;color:#ffb5e6}
-.him-status .lean.ghost{--fill:#3a0d3299;opacity:.85;animation:none}
-.him-status .lean.ghost::before{border-style:dashed}
-.him-status .lean.used{--edge:var(--dim);opacity:.65;animation:none}.him-status .lean.used b{text-decoration:line-through}
+#flat .him-status{left:calc(100% + 8px);top:50%}#flat .him-status .off-balance{translate:0 50%}
+.him-status .off-balance{--edge:var(--off-balance);--fill:#3a0d32ee;--halo:var(--glow) #ff3fc066;position:absolute;left:0;bottom:0;translate:-50% 0;display:flex;align-items:center;gap:6px;min-height:44px;padding:3px 14px 3px 9px;text-align:left;white-space:nowrap;animation:badge-in .3s ease-out}
+.him-status .off-balance svg{width:24px;height:24px;color:var(--off-balance)}
+.him-status .off-balance b{display:block;font:400 18px/1 var(--disp);letter-spacing:.8px;text-transform:uppercase}
+.him-status .off-balance em{display:block;font:700 12px/1.2 var(--font);font-style:normal;color:#ffb5e6}
+.him-status .off-balance.ghost{--fill:#3a0d3299;opacity:.85;animation:none}
+.him-status .off-balance.ghost::before{border-style:dashed}
+.him-status .off-balance.used{--edge:var(--dim);opacity:.65;animation:none}.him-status .off-balance.used b{text-decoration:line-through}
 @keyframes badge-in{from{scale:.3;opacity:0}}
 
 /* ========== Stat tiles: Pressure and Space big, Position smaller, and Energy by the hand ========== */
@@ -180,7 +180,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .smb .z{background:var(--zone-seg)}
 .smb .s{background-color:var(--space);background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0)}
 .smb .s.risk{background-color:transparent;background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0),repeating-linear-gradient(135deg,var(--press) 0 4px,#4a1322 4px 8px)}
-.smb .l{background:var(--lean)}
+.smb .ob{background:var(--off-balance)}
 .smb .d{background:var(--due)}
 .smb .g{background-color:#7dffb055;background-image:linear-gradient(to right,transparent calc(100% - 2px),var(--bg) 0);outline:2px dashed var(--after);outline-offset:-2px}
 .smb .mk{width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 0 1px var(--bg),0 0 8px #fff}
@@ -193,7 +193,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .smc .smg::after{content:"";align-self:flex-start;border:6px solid transparent;border-top:0;border-bottom:9px solid #fff}
 .sml{display:flex;flex-wrap:wrap;gap:3px 11px;font:600 11px/1.2 var(--font);color:var(--mute)}
 .sml span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:-1px;transform:skewX(var(--skew))}
-.sml .m::before{background:#fff}.sml .m{color:var(--ink)}.sml .z::before{background:var(--zone-seg)}.sml .s::before{background:var(--space)}.sml .l::before{background:var(--lean)}.sml .rk::before{background:var(--press)}.sml .d::before{background:var(--due)}
+.sml .m::before{background:#fff}.sml .m{color:var(--ink)}.sml .z::before{background:var(--zone-seg)}.sml .s::before{background:var(--space)}.sml .ob::before{background:var(--off-balance)}.sml .rk::before{background:var(--press)}.sml .d::before{background:var(--due)}
 .sml .s,.sml .d{color:var(--ink)}.sml .rk{color:var(--press)}
 
 /* ========== Beat announcement: pops over the court, then recedes into the beat bar ========== */
@@ -254,7 +254,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .art{position:relative;flex:1 1 0;min-height:44px;display:grid;place-items:center;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 80%,0 100%);
   background:repeating-linear-gradient(120deg,#ffffff10 0 2px,transparent 2px 11px),radial-gradient(90% 80% at 70% 20%,var(--a) ,transparent 70%),linear-gradient(150deg,var(--a),var(--b))}
 .art svg{width:auto;height:62%;max-height:80px;color:#ffffffd9;filter:drop-shadow(3px 3px 0 #0007)}
-.tone-space{--a:#19b9ad;--b:#0d2c38}.tone-lean{--a:#c62bd8;--b:#2c0c3d}.tone-pressure{--a:#e2385a;--b:#360d1d}.tone-move{--a:#7550ff;--b:#1a1044}.tone-draw{--a:#d7a514;--b:#2f2306}.tone-shot{--a:#ff8a3d;--b:#3a1606}
+.tone-space{--a:#19b9ad;--b:#0d2c38}.tone-offBalance{--a:#c62bd8;--b:#2c0c3d}.tone-pressure{--a:#e2385a;--b:#360d1d}.tone-move{--a:#7550ff;--b:#1a1044}.tone-draw{--a:#d7a514;--b:#2f2306}.tone-shot{--a:#ff8a3d;--b:#3a1606}
 .card .cost{position:absolute;left:4px;top:4px;display:inline-flex;align-items:center;gap:1px;padding:2px 8px 2px 4px;font:400 calc(var(--card-name) + 2px)/1 var(--disp);color:var(--act-ink);background:var(--act);clip-path:polygon(0 0,100% 0,88% 100%,0 100%)}
 .card .cost svg{width:.75em;height:.75em}
 .card .cost.free{background:var(--space)}
@@ -296,7 +296,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .tk.walled{color:var(--read);box-shadow:inset 0 0 0 1px var(--read)}
 .tk.walled::after{content:"";position:absolute;left:1px;right:1px;top:50%;border-top:2px solid var(--read);rotate:-24deg}
 /* Chips take the colour of the resource they are about. Yellow is energy only. */
-.tk.sep{color:var(--space)}.tk.press{color:var(--press)}.tk.leanRight{color:var(--lean)}.tk.mom{color:var(--act)}.tk.in,.tk.out{color:var(--pos)}.tk.ball{color:#ffb27a}
+.tk.sep{color:var(--space)}.tk.press{color:var(--press)}.tk.offBalance{color:var(--off-balance)}.tk.mom{color:var(--act)}.tk.in,.tk.out{color:var(--pos)}.tk.ball{color:#ffb27a}
 
 /* ========== Sheets: how to play, possession summary, game over ========== */
 #sheet{position:fixed;inset:0;z-index:5;display:none;background:#07050bcc;align-items:flex-end;justify-content:center}
@@ -352,7 +352,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
   #info{font-size:14px}
   /* The court is short here, so while a card is being read its text replaces the last event. */
   #app:has(#info:not(:empty)) #log{display:none}
-  .him-status .lean{padding:2px 10px 2px 6px}.him-status .lean svg{width:20px;height:20px}.him-status .lean b{font-size:16px}
+  .him-status .off-balance{padding:2px 10px 2px 6px}.him-status .off-balance svg{width:20px;height:20px}.him-status .off-balance b{font-size:16px}
 }
 
 /* ========== Roomy (720px+): the court is the stage and the readouts sit on it ========== */

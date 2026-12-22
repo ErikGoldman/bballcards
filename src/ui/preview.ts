@@ -11,8 +11,8 @@ export interface Readout {
   kept: number;
   pressLeft: number;
   zone: Zone;
-  leaning: boolean;
-  /* the way he leans, or last leaned */
+  offBalance: boolean;
+  /* the way he tips, or last tipped */
   side: Side;
   pct: number;
   /* the shot's ceiling */
@@ -26,7 +26,7 @@ export function readout(game: Game): Readout {
   const p = game.state.p;
   if (!p) throw new Error('No possession in progress');
   const f = game.forecast();
-  return { energy: p.energy, space: p.space, kept: f.steal ? 0 : f.space, pressLeft: game.pressLeft(), zone: p.zone, leaning: p.leaning, side: p.side, pct: f.pct, cap: f.cap };
+  return { energy: p.energy, space: p.space, kept: f.steal ? 0 : f.space, pressLeft: game.pressLeft(), zone: p.zone, offBalance: p.offBalance, side: p.side, pct: f.pct, cap: f.cap };
 }
 
 /* null when the card cannot be played. The fork has its own fixed rng and no recorder,

@@ -1,5 +1,5 @@
 /* Balance and robustness check. node sim/sim.ts [runs] [target] [poss]; SHOOT_AT env sets the simple bots' shot threshold.
-   TUNE env overrides numbers in T for the run, by path: TUNE=cap.Arc=65,lean.Arc=5.
+   TUNE env overrides numbers in T for the run, by path: TUNE=cap.Arc=65,offBalance=5.
    WITHOUT env takes one copy of each named card out of the starter deck: WITHOUT=setshot,drive.
    BOTS env picks which bots run (plan, patient, first, ahead), comma separated; the look-ahead bot is slow, so it is off by default. */
 import { createGame, type Forecast, type Game, type GameState } from '../src/engine/game.ts';
