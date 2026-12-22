@@ -92,14 +92,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #stage canvas{display:block;width:100%;height:100%}
 /* An overlay, because an inset shadow on #stage itself is painted underneath the canvas. */
 #stage::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s,background .12s,box-shadow .12s;border:3px dashed var(--act)}
-/* While a card is dragged the court is marked as where it goes, and lights up once letting go would play it. */
-#app.dragging #stage::before{opacity:1}
-#app.dragging #stage.armed::before{border-style:solid;background:#ffd21f14;box-shadow:inset 0 0 70px 10px #ffd21f88}
+/* While a card is held the court is marked as where it goes, and lights up once letting go would play it. */
+#app.holding #stage::before{opacity:1}
+#app.holding #stage.armed::before{border-style:solid;background:#ffd21f14;box-shadow:inset 0 0 70px 10px #ffd21f88}
 /* At the top, over the log, since the info line and the dragged card sit lower down. z-index 2 beats the log's 1. */
-#app.dragging #stage::after{content:"Drop on the court";position:absolute;z-index:2;left:50%;top:14px;translate:-50% 0;padding:8px 18px;border:2px dashed var(--act);background:#1d1500;font:400 22px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;white-space:nowrap;color:var(--act);transform:skewX(var(--skew));pointer-events:none}
-#app.dragging #stage.armed::after{content:"Release to play";border-style:solid;background:var(--act);color:var(--act-ink)}
+#app.holding #stage::after{content:attr(data-hint);position:absolute;z-index:2;left:50%;top:14px;translate:-50% 0;padding:8px 18px;border:2px dashed var(--act);background:#1d1500;font:400 22px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;white-space:nowrap;color:var(--act);transform:skewX(var(--skew));pointer-events:none}
+#app.holding #stage.armed::after{border-style:solid;background:var(--act);color:var(--act-ink)}
 @media (prefers-reduced-motion:no-preference){
-  #app.dragging #stage:not(.armed)::before{animation:drop-target 1s ease-in-out infinite}
+  #app.holding #stage:not(.armed)::before{animation:drop-target 1s ease-in-out infinite}
   @keyframes drop-target{50%{background:#ffd21f1f;box-shadow:inset 0 0 50px 4px #ffd21f55}}
 }
 #flat{display:none;position:absolute;inset:0;overflow:hidden;background:repeating-linear-gradient(115deg,#ffffff06 0 2px,transparent 2px 14px),linear-gradient(#2a1e38,#16111f)}
@@ -162,6 +162,8 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 #log{position:relative;z-index:1;align-self:start;justify-self:center;max-width:calc(100% - 2 * var(--pad));margin-top:8px;padding:5px 16px;--edge:#c13cff99;--fill:#0b0910d9;font-size:14px;line-height:1.3;text-align:center;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #log:empty{display:none}
+/* They lie over the court but are only for reading, so a card can be played through them. */
+#log,#info{pointer-events:none}
 /* On phones the info line floats over the bottom of the court while a card is highlighted. */
 #info{z-index:1;align-self:end;margin:0 var(--pad) 8px;padding:6px 14px;--edge:#ffd21f99;--fill:#0b0910e6;font-size:var(--text);line-height:1.3;color:var(--mute)}
 #info:empty{display:none}
@@ -285,14 +287,7 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .stand{transition:transform .18s cubic-bezier(.2,.8,.3,1)}
 .stand .card{width:100%;box-shadow:0 0 0 1px #0b0910,-6px 4px 14px #000a}
 .slot.leaving *{pointer-events:none}
-.play{position:absolute;z-index:2;right:6px;top:6px;display:flex;align-items:center;gap:3px;min-height:40px;padding:0 13px 0 9px;border:2px solid #fff3a8;border-radius:999px;background:var(--act);color:var(--act-ink);font:400 21px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;box-shadow:0 0 16px #ffd21faa,0 6px 14px #000c}
-.play svg{width:.8em;height:.8em}
-#app.dragging .play{display:none}
-@media (prefers-reduced-motion:no-preference){
-  .play{animation:play-in .18s cubic-bezier(.2,1.4,.4,1)}
-  @keyframes play-in{from{opacity:0;scale:.6}}
-}
-.card.sel,.card.dragging{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88}
+.card.carried{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88}
 /* effect tokens */
 .fx{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .fxl{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
@@ -342,13 +337,14 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .go{--edge:#fff3a8;--fill:var(--act);color:var(--act-ink)}
 .tag{display:inline-block;font:400 20px/1 var(--disp);letter-spacing:1px;padding:5px 10px;background:var(--act);color:var(--act-ink);margin:2px 4px 2px 0;text-transform:uppercase;transform:skewX(var(--skew))}
 
-/* ========== Hover and drag ========== */
+/* ========== Hovered, held and carried cards ========== */
 .slot.raised .card{--card-edge:var(--act);box-shadow:0 0 0 1px var(--act),0 0 18px #ffd21f88,0 14px 28px #000c}
 .slot.raised .card.off{--card-edge:var(--press);box-shadow:0 0 14px #ff476666,0 14px 28px #000c;filter:brightness(.85) saturate(.5)}
-#hand .card.held{opacity:.25;box-shadow:none}
-.card.dragging{position:fixed;left:0;top:0;z-index:10;margin:0;pointer-events:none;rotate:-3deg}
-.card.dragging.armed{--card-edge:#fff3a8;box-shadow:0 0 0 3px var(--act),0 0 30px var(--act),0 18px 40px #000c;rotate:0deg}
-#app.dragging,#app.dragging *{cursor:grabbing}
+#hand .card.held:not(.away){--card-edge:#fff3a8;box-shadow:0 0 0 3px var(--act),0 0 30px var(--act),0 14px 28px #000c}
+#hand .card.away{opacity:.25;box-shadow:none}
+.card.carried{position:fixed;left:0;top:0;z-index:10;margin:0;pointer-events:none;rotate:-3deg}
+.card.carried.armed{--card-edge:#fff3a8;box-shadow:0 0 0 3px var(--act),0 0 30px var(--act),0 18px 40px #000c;rotate:0deg}
+#app.carrying,#app.carrying *{cursor:grabbing}
 
 /* ========== Phone fine-tuning ========== */
 @media (max-width:719px){
