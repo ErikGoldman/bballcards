@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import type { Pose } from './pose.ts';
 
 interface Kit { jersey: number; shorts: number; skin: number; shoes: number; ring: number }
-const MY_KIT: Kit = { jersey: 0xf3efe4, shorts: 0xc0213a, skin: 0x8d5a3b, shoes: 0xff4766, ring: 0xffd21f };
-const HIS_KIT: Kit = { jersey: 0x8b3dff, shorts: 0xe9e2f2, skin: 0x6b4330, shoes: 0x111111, ring: 0xc13cff };
+/* Cool for you and hot for him, like the stats over their heads. */
+const MY_KIT: Kit = { jersey: 0xf3efe4, shorts: 0x12a99b, skin: 0x8d5a3b, shoes: 0x2ee6d6, ring: 0x2ee6d6 };
+const HIS_KIT: Kit = { jersey: 0xe0264a, shorts: 0x2a0c18, skin: 0x6b4330, shoes: 0x111111, ring: 0xff4766 };
 
 export const FIGURE_HEIGHT = 1.95;
 const FLOOR_CLEARANCE = .012;

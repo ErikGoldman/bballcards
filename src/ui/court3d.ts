@@ -42,8 +42,8 @@ export function buildCourt(scene: THREE.Scene, R: THREE.WebGLRenderer) {
   const sky = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 20, 48, 1, true), new THREE.MeshBasicMaterial({ map: skyline, fog: false, side: THREE.BackSide }));
   sky.position.set(0, 7, 4); scene.add(sky);
   buildFence(scene, 16, 0, -3.4, 0); buildFence(scene, 18, -8.6, 5.6, Math.PI / 2);
-  /* light poles */
-  ([[-7.6, -2.6], [7.6, -2.6], [-8.4, 10], [8.4, 10]] as const).forEach(([x, z]) => {
+  /* light poles: none on the near right, where one would stand between the camera and the players */
+  ([[-7.6, -2.6], [7.6, -2.6], [-8.4, 10]] as const).forEach(([x, z]) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 7, 6), M(0x2a2236)); pole.position.set(x, 3.5, z); scene.add(pole);
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(.9, .25, .5), new THREE.MeshBasicMaterial({ color: 0xfff3d6 })); lamp.position.set(x * 0.92, 7, z); scene.add(lamp);
   });

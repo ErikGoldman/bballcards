@@ -103,6 +103,8 @@ test('ending the beat and shooting preview what his Pressure would do', () => {
   for (const preview of [previewEndBeat, previewShoot]) {
     assert.deepEqual(preview(holding('drive', { space: 5 }))!.changes.map(c => c.text), ['-3 Space']);
     assert.equal(preview(holding('drive', { space: 5 }))!.pose.space, 2);
+    const now = readout(holding('drive', { space: 5 }));
+    assert.deepEqual(preview(holding('drive', { space: 5 }))!.after, { ...now, space: 2 }, 'only the Space he takes changes: the shot already counts it');
     assert.deepEqual(preview(holding('drive', { space: 0 }))!.changes.map(c => c.kind), ['steal']);
     assert.deepEqual(preview(holding('drive', { guard: 9 }))!.changes, []);
   }

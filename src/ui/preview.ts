@@ -28,16 +28,18 @@ export type Change =
   | { kind: 'move'; to: Zone; text: string }
   | { kind: 'steal'; text: string };
 
-export interface CardPreview {
+/* What a card, End beat or Shoot would do. */
+export interface Preview {
   after: Readout;
   /* where both players would stand */
   pose: Snap;
   changes: Change[];
+}
+
+export interface CardPreview extends Preview {
   /* parts of the card that would do nothing, or less than they say; the card is still playable */
   warnings: string[];
 }
-
-export interface ActionPreview { pose: Snap; changes: Change[] }
 
 /* null between possessions, when there is nothing to play */
 export const possessionInPlay = (game: Game): Possession | null => game.state.phase === 'play' ? game.state.p : null;
@@ -88,19 +90,19 @@ export function previewCard(game: Game, i: number): CardPreview | null {
 }
 
 /* His Pressure settling. Read from the forecast, since ending the beat on a fork would make up a look and a hand. */
-function previewSettling(game: Game): ActionPreview {
-  const f = game.forecast(), pose = { ...game.snap()!, space: f.space };
-  if (f.steal) return { pose, changes: [{ kind: 'steal', text: 'He steals the ball' }] };
-  return { pose, changes: f.lose ? [{ kind: 'space', amount: -f.lose, text: signed(-f.lose) + ' Space' }] : [] };
+function previewSettling(game: Game): Preview {
+  const f = game.forecast(), pose = { ...game.snap()!, space: f.space }, after = { ...readout(game), space: f.space };
+  if (f.steal) return { after, pose, changes: [{ kind: 'steal', text: 'He steals the ball' }] };
+  return { after, pose, changes: f.lose ? [{ kind: 'space', amount: -f.lose, text: signed(-f.lose) + ' Space' }] : [] };
 }
 
 /* null on the last beat, which cannot be ended, and between possessions */
-export function previewEndBeat(game: Game): ActionPreview | null {
+export function previewEndBeat(game: Game): Preview | null {
   const p = possessionInPlay(game);
   return p && p.beat < T.beats ? previewSettling(game) : null;
 }
 
 /* Shooting settles the beat first. The chance itself is the forecast's pct, which already counts that. */
-export function previewShoot(game: Game): ActionPreview | null {
+export function previewShoot(game: Game): Preview | null {
   return possessionInPlay(game) ? previewSettling(game) : null;
 }

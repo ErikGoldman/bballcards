@@ -1,7 +1,7 @@
 /* The shot meter: the chance to score and what it is made of, and the maximum from where you stand. */
 import { T } from '../engine/rules.ts';
 import type { Game, Possession } from '../engine/game.ts';
-import { possessionInPlay, type CardPreview, type Readout } from './preview.ts';
+import type { Preview, Readout } from './preview.ts';
 
 /* A percentage on the meter, with what the highlighted card would make it. */
 const meterFigure = (name: string, now: number, after: number | null, cls = '') =>
@@ -18,21 +18,22 @@ function shotMeter(game: Game, p: Possession, next: Readout | null) {
   const shown = f.steal ? 0 : f.pct;
   bar += '<i class="mk" style="left:' + shown + '%"></i><i class="cap" style="left:' + f.cap + '%"></i>';
   if (next && next.cap !== f.cap) bar += '<i class="cap next' + (next.cap < f.cap ? ' down' : '') + '" style="left:' + next.cap + '%"></i>';
-  let lab = '<span class="z">' + p.zone + ' ' + base + '%</span><span class="s">Space ' + keep + ' x ' + per + '% = ' + keep * per + '%</span>';
-  if (risk) lab += '<span class="rk">' + risk + ' Space at risk' + (f.steal ? ': steal' : '') + '</span>';
+  let lab = '<span class="z">' + p.zone + ' ' + base + '%</span><span class="s">Space +' + keep * per + '%</span>';
+  if (risk) lab += '<span class="rk">' + risk + ' at risk' + (f.steal ? ': steal' : '') + '</span>';
   if (offBalance) lab += '<span class="ob">Off-balance +' + offBalance + '%</span>';
   if (f.due) lab += '<span class="d">Due +' + f.due + '%</span>';
-  if (p.lift) lab += '<span class="m">Max +' + p.lift + '% here</span>';
+  if (p.lift) lab += '<span class="m">Max +' + p.lift + '%</span>';
   if (close) lab += '<span class="rk">Close Out -' + close + '%</span>';
   return '<button class="sm" id="shotm" aria-label="Shot ' + shown + ' percent for ' + f.pts + ', maximum ' + f.cap + ' percent. Space ' + p.space + '.">' +
     '<span class="smh">' + meterFigure('Shot', shown, after) + '<em>for ' + f.pts + '</em></span>' +
     '<span class="smb">' + bar + '</span><span class="smc" style="--cap:' + f.cap + '%">' + meterFigure('Max', f.cap, next && next.cap, 'max') + '</span><span class="sml">' + lab + '</span></button>';
 }
 
-/* preview is what the highlighted card would do, or null */
-export function renderShotMeter(el: HTMLElement, game: Game, preview: CardPreview | null, onTap: () => void): void {
-  const p = possessionInPlay(game);
-  if (!p) { el.innerHTML = ''; return }
+/* preview is what the highlighted card or button would do, or null */
+export function renderShotMeter(el: HTMLElement, game: Game, preview: Preview | null, onTap: () => void): void {
+  /* Left up after a possession ends, so the court keeps its size. */
+  const p = game.state.p;
+  if (!p) return;
   el.innerHTML = shotMeter(game, p, preview && preview.after);
   el.querySelector<HTMLElement>('#shotm')!.onclick = onTap;
 }
