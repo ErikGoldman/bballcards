@@ -471,7 +471,9 @@ button:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 
 /* Short screens: the court keeps its share by trimming the cards' art and the stats. */
 @media (min-width:720px) and (max-height:860px){:root{--card-h:220px;--energy-v:46px}}
-@media (min-width:720px) and (max-height:800px){:root{--card-h:200px;--energy-v:42px;--hand-room:52px}.card p{display:none}.pn .pn-text{display:inline}}
+@media (min-width:720px) and (max-height:800px){:root{--card-h:200px;--energy-v:42px;--hand-room:52px}.card p{display:none}.pn .pn-text{display:inline}
+  /* No room under Shoot here, so the hint goes beside the shot panel. */
+  #app.holding #stage::after{right:calc(var(--side-w) + 2 * var(--pad));top:8px;bottom:auto;translate:none;padding:4px 12px;font-size:16px}}
 @media (min-width:720px) and (max-height:600px){:root{--card-h:160px;--energy-v:32px;--stat-v:26px;--stat-l:11px;--strip-v:16px;--float-v:14px;--label-w:176px;--headline:32px;--look:22px;--rule:16px}}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

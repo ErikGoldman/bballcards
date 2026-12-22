@@ -1,5 +1,7 @@
 # TODO: playtest feedback, round 1
 
+**Status: all ten tasks are done** on the `playtest-round-1` branch. What is left over is at the end.
+
 What playtesters told us:
 
 - They did not realize the cards were cards.
@@ -207,3 +209,11 @@ Replace the tour with one short possession the player plays for real. Open with 
 ## Later, not part of this round
 
 - Pressure and Composure (`CLAUDE.md`, open decisions 1 to 3). Playtest this round first and see whether Pressure is still confusing.
+
+## Left over from this round
+
+- Not tried on a real phone or with a screen reader. Touch and labels were only checked in a headless browser.
+- Players who saw the old tour are marked as having seen the tutorial, so they get the new lesson only from the ? button. Changing `SEEN_KEY` in `src/ui/tutorial.ts` would show it to everyone once.
+- `/api/stats` counts a tutorial as finished when the lesson's shot is made, and its steps are new, so compare it by build.
+- On short desktop windows (around 900x590) the popup covers the players' feet for cards with long text. In small windows (720px wide and under 800px tall) the "Click to play" hint overlaps his stats.
+- The lesson's percentages are typed into its wording. `test/lesson.test.ts` checks the ones it knows to look for, so reworded steps need a look there.
