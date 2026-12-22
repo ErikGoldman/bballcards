@@ -11,8 +11,8 @@ export interface CourtStatusParts {
   tiles: HTMLElement;
   /* holds the Energy tile */
   energy: HTMLElement;
-  /* kept over the defender's head by the view */
-  himStatus: HTMLElement;
+  /* follows the defender */
+  himLabel: HTMLElement;
   reducedMotion: boolean;
   onTip(topic: TipTopic): void;
 }
@@ -75,7 +75,7 @@ function offBalanceBadge(now: Readout, next: Readout | null) {
 export function createCourtStatus(parts: CourtStatusParts): CourtStatus {
   /* The tiles are built once and only refilled, so the Space change animation survives a hover. */
   const tiles = buildTiles(key => key === 'energy' ? parts.energy : parts.tiles, parts.onTip);
-  parts.himStatus.onclick = () => parts.onTip('offBalance');
+  parts.himLabel.onclick = () => parts.onTip('offBalance');
   let lastSpace = { possNo: -1, space: 0 }, shownBadge = '';
 
   function renderTiles(now: Readout, next: Readout | null, pressNeed: number) {
@@ -98,7 +98,7 @@ export function createCourtStatus(parts: CourtStatusParts): CourtStatus {
   }
   /* Only rewritten when it changes, so its entrance animation plays once each time he is knocked off-balance rather than on every hover. */
   function showBadge(html: string) {
-    if (html !== shownBadge) { shownBadge = html; parts.himStatus.innerHTML = html }
+    if (html !== shownBadge) { shownBadge = html; parts.himLabel.innerHTML = html }
   }
 
   return {
